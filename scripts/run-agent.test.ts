@@ -28,8 +28,9 @@ echo https://github.com/o/r/pull/99`;
 // Appends every call, so a test can see all Linear requests of one run. One reply serves every query.
 const FAKE_CURL = `#!/usr/bin/env bash
 printf '%s\\n' "$@" >> "$FAKE_DIR/curl.args"
+STATES='[{"id":"state-in-review"}]'; [ -e "$FAKE_DIR/no-review-state" ] && STATES='[]'
 echo '{"data":{"commentCreate":{"success":true},"issueUpdate":{"success":true},"issueAddLabel":{"success":true},
-"issue":{"team":{"states":{"nodes":[{"id":"state-in-review"}]}}},"issueLabels":{"nodes":[{"id":"label-needs-human"}]}}}'`;
+"issue":{"team":{"states":{"nodes":'"$STATES"'}}},"issueLabels":{"nodes":[{"id":"label-needs-human"}]}}}'`;
 const curlCalls = () => (existsSync(join(fake, "curl.args")) ? readFileSync(join(fake, "curl.args"), "utf8") : "");
 
 const TICKET = {
@@ -171,6 +172,17 @@ describe("run-agent.sh", () => {
     expect(calls).toContain('"body":"[agent] PR: https://github.com/o/r/pull/99"');
     expect(calls).not.toContain("issueAddLabel");
     expect(calls).not.toContain("needs-human");
+  });
+
+  it("FAC-25. no In Review state: still comments the PR link, then fails loudly", () => {
+    writeFileSync(join(fake, "no-review-state"), "");
+    runPhase("agent");
+    const p = runPhase("publish");
+    const calls = curlCalls();
+    expect(calls).toContain('"body":"[agent] PR: https://github.com/o/r/pull/99"');
+    expect(calls).not.toContain("issueUpdate");
+    expect(p.status).not.toBe(0);
+    expect(p.stderr).toContain("In Review state not found");
   });
 
   for (const [mode, timeout, status] of [

@@ -126,10 +126,11 @@ publish() {
   log_set --arg pr "$pr" '.pr = $pr | .status = "pr-opened"'
   echo "opened $pr"
 
-  in_review
+  # Comment first, so the PR link reaches Linear even if the In Review move fails.
   linear 'mutation($id: String!, $body: String!) { commentCreate(input: {issueId: $id, body: $body}) { success } }' \
     "$(issue_vars '{body: $b}' --arg b "[agent] PR: $pr")" | jq -e '.data.commentCreate.success' >/dev/null \
     || { echo "Linear comment failed" >&2; return 1; }
+  in_review
 }
 
 case "$PHASE" in
