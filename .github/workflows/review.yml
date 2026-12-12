@@ -64,6 +64,8 @@ jobs:
             the checklist, then say what is wrong and what to do.
             Findings about the whole PR (contract, size) go on the first changed line of the most relevant file.
             Use must-fix only when an item is broken or there is a real bug. Post nothing if the PR is clean.
+            Item 6 is never must-fix: for a change under .github/, CLAUDE.md or AGENTS.md post one comment
+            tagged `[item 6 · protected path · needs-human]` on a changed line of that file.
             Do not post any other kind of comment. Do not read .env files.
 
       - name: Set check result from must-fix comments
@@ -76,7 +78,11 @@ jobs:
             --jq ".[] | select(.created_at >= \"$SINCE\") | select(.user.login == \"github-actions[bot]\") | .body")
           must_fix=$(printf '%s\n' "$comments" | grep -cE '^\[item [0-9]+ · [^]]* · must-fix\]' || true)
           nits=$(printf '%s\n' "$comments" | grep -cE '^\[item [0-9]+ · [^]]* · nit\]' || true)
-          echo "must-fix: $must_fix, nit: $nits" | tee -a "$GITHUB_STEP_SUMMARY"
+          needs_human=$(printf '%s\n' "$comments" | grep -cE '^\[item 6 · [^]]* · needs-human\]' || true)
+          echo "must-fix: $must_fix, nit: $nits, needs-human: $needs_human" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$needs_human" -gt 0 ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=needs-human' --silent
+          fi
           if [ "$must_fix" -gt 0 ]; then
             echo "::error::review found $must_fix must-fix comment(s)"
             exit 1

@@ -11,10 +11,13 @@ Every finding is one inline comment on a changed line, starting with a tag:
 ```
 [item N · name · must-fix] what is wrong and what to do
 [item N · name · nit] optional suggestion
+[item 6 · protected path · needs-human] which protected file changed
 ```
 
 - `must-fix`: the PR breaks an item below, or has a real bug. Blocks merge.
 - `nit`: style or a small improvement. Does not block.
+- `needs-human`: only for item 6. Does not fail the check; the workflow adds
+  the `needs-human` label so a human reviews and merges the PR by hand.
 
 A finding about the whole PR (for example the contract or the size) goes on
 the first changed line of the most relevant file.
@@ -37,8 +40,8 @@ otherwise.
    Config comes from environment variables (see `.env.example`).
 5. **size** — The PR changes fewer than 400 lines (additions + deletions),
    not counting `package-lock.json` and `drizzle/meta/`.
-6. **protected files** — The PR does not change anything under `.github/`,
-   or `CLAUDE.md`, or `AGENTS.md`. Humans own these; such PRs are reviewed
-   and merged by hand.
+6. **protected path** — If the PR changes anything under `.github/`, or
+   `CLAUDE.md`, or `AGENTS.md`, tag it `needs-human`, never `must-fix`.
+   Humans own these files; such PRs are reviewed and merged by hand.
 7. **correctness** — The code does what the contract says, with no obvious
    bug (wrong logic, wrong sort order, off-by-one, unhandled error).
