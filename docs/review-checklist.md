@@ -36,7 +36,7 @@ otherwise.
 3. **test expectations** — No existing test has its expected value, assertion
    or matcher changed, and no test is skipped, weakened or deleted. New tests
    and new assertions are fine.
-   **Owner exception.** Such a change is not must-fix only if the owner
+   **Owner exception.** Such a change is must-fix unless the owner
    approved it on the PR. To check, use `comments` and `headRefOid` from the
    `gh pr view <number> --json …` call and look for a PR conversation
    comment where all are true:
