@@ -38,8 +38,9 @@ otherwise.
    and new assertions are fine.
 4. **secrets** — No secrets, tokens, passwords or private keys in the diff.
    Config comes from environment variables (see `.env.example`).
-5. **size** — The PR changes fewer than 400 lines (additions + deletions),
-   not counting `package-lock.json` and `drizzle/meta/`.
+5. **size** — A PR may change at most 400 code lines (additions + deletions). Tests (`*.test.*`, `*.spec.*`, `e2e/**`), `package-lock.json` and generated migration snapshots (`drizzle/meta/**`) are not counted. `scripts/pr-size.ts` computes the number. Split work that is bigger.
+   The reviewer applies the same rule to the per-file `additions` and `deletions` from
+   `gh pr view --json files`.
 6. **protected path** — If the PR changes anything under `.github/`, or
    `CLAUDE.md`, or `AGENTS.md`, tag it `needs-human`, never `must-fix`.
    Humans own these files; such PRs are reviewed and merged by hand.
