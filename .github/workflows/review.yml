@@ -84,6 +84,30 @@ jobs:
           if [ "$needs_human" -gt 0 ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=needs-human' --silent
           fi
+
+          # One PR conversation comment summarising this run's findings: tag, file:line, text.
+          summary="$RUNNER_TEMP/review-summary.md"
+          findings=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" \
+            --jq '.[] | select(.created_at >= env.SINCE and .user.login == "github-actions[bot]")
+              | (.body | gsub("\\s+"; " ")) as $b
+              | ($b | capture("^(?<tag>\\[[^\\]]*\\])\\s*(?<text>.*)$") // {tag: "[untagged]", text: $b}) as $m
+              | "- `\($m.tag)` `\(.path):\(.line // .original_line)` \($m.text)"')
+          {
+            echo "<!-- review-summary -->"
+            echo "### review: $must_fix must-fix, $nits nit, $needs_human needs-human"
+            echo
+            if [ -n "$findings" ]; then echo "$findings"; else echo "No findings."; fi
+            echo
+            echo "_Commit ${{ github.event.pull_request.head.sha }}, run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}_"
+          } >"$summary"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- review-summary -->"))) | .id' | head -1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@"$summary" --silent
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$summary" --silent
+          fi
+
           if [ "$must_fix" -gt 0 ]; then
             echo "::error::review found $must_fix must-fix comment(s)"
             exit 1
