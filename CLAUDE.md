@@ -29,7 +29,7 @@ Full check before a PR: `npm run lint && npm run typecheck && npm test && npm ru
 ## Rules
 
 1. Keep PRs small: one ticket per PR.
-2. A PR may change at most 400 lines (additions + deletions, excluding `package-lock.json` and generated `drizzle/meta/`). Split work that is bigger.
+2. A PR may change at most 400 code lines (additions + deletions). Tests (`*.test.*`, `*.spec.*`, `e2e/**`), `package-lock.json` and generated migration snapshots (`drizzle/meta/**`) are not counted. `scripts/pr-size.ts` computes the number. Split work that is bigger.
 3. Never edit a test's expected value to make it pass. If a test looks wrong, stop and ask a human.
 4. Never touch `.github/`, `CLAUDE.md` or `AGENTS.md`. Humans own them.
 5. Only change files inside the ticket's allowed paths.
