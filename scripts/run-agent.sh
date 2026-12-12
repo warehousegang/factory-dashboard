@@ -63,10 +63,49 @@ $(ticket description)"
   echo "agent finished: $status"
 }
 
+# Sends one GraphQL request to Linear and prints the response. The key goes in a 0600 header file only.
+linear() {
+  local dir out
+  dir=$(mktemp -d)
+  (umask 077; printf 'Authorization: %s\n' "$LINEAR_API_KEY" >"$dir/auth")
+  jq -nc --arg q "$1" --argjson v "$2" '{query: $q, variables: $v}' >"$dir/req.json"
+  out=$(curl -sS https://api.linear.app/graphql -H @"$dir/auth" -H 'Content-Type: application/json' \
+    --data "$(cat "$dir/req.json")") || { rm -rf "$dir"; return 1; }
+  rm -rf "$dir"
+  printf '%s\n' "$out"
+}
+issue_vars() { jq -nc --arg id "$(ticket identifier)" "{id: \$id} + $1" "${@:2}"; }
+
+# No PR (failed, timeout, no-changes): keep the ticket's state, label it needs-human so it isn't re-picked.
+needs_human() {
+  local label
+  label=$(linear 'query { issueLabels(filter: {name: {eq: "needs-human"}}) { nodes { id } } }' '{}' \
+    | jq -er '.data.issueLabels.nodes[0].id') || { echo "Linear: needs-human label not found" >&2; return 1; }
+  linear 'mutation($id: String!, $labelId: String!) { issueAddLabel(id: $id, labelId: $labelId) { success } }' \
+    "$(issue_vars '{labelId: $l}' --arg l "$label")" | jq -e '.data.issueAddLabel.success' >/dev/null \
+    || { echo "Linear: adding needs-human failed" >&2; return 1; }
+  echo "labelled $(ticket identifier) needs-human"
+}
+
+# PR opened: move the ticket to In Review in its own team, so the pick step never picks it again.
+in_review() {
+  local state
+  state=$(linear 'query($id: String!) { issue(id: $id) { team { states(filter: {name: {eq: "In Review"}}) { nodes { id } } } } }' \
+    "$(issue_vars '{}')" | jq -er '.data.issue.team.states.nodes[0].id') \
+    || { echo "Linear: In Review state not found" >&2; return 1; }
+  linear 'mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: {stateId: $stateId}) { success } }' \
+    "$(issue_vars '{stateId: $s}' --arg s "$state")" | jq -e '.data.issueUpdate.success' >/dev/null \
+    || { echo "Linear: moving to In Review failed" >&2; return 1; }
+}
+
 publish() {
   [ -f "$LOG" ] || { echo "no run log: the agent job did not finish" >&2; return 1; }
-  [ "$(jq -r .status "$LOG")" = agent-done ] || { echo "nothing to publish: $(jq -r .status "$LOG")"; return 0; }
-  if [ ! -s "$OUT_DIR/changes.patch" ]; then log_set '.status = "no-changes"'; echo "agent made no changes"; return 0; fi
+  if [ "$(jq -r .status "$LOG")" != agent-done ]; then
+    echo "nothing to publish: $(jq -r .status "$LOG")"; needs_human; return
+  fi
+  if [ ! -s "$OUT_DIR/changes.patch" ]; then
+    log_set '.status = "no-changes"'; echo "agent made no changes"; needs_human; return
+  fi
   local tmp clone branch pr
   tmp=$(mktemp -d)
   clone="$tmp/repo"
@@ -87,14 +126,11 @@ publish() {
   log_set --arg pr "$pr" '.pr = $pr | .status = "pr-opened"'
   echo "opened $pr"
 
-  (umask 077; printf 'Authorization: %s\n' "$LINEAR_API_KEY" >"$tmp/auth")
-  jq -n --arg id "$(ticket identifier)" --arg body "[agent] PR: $pr" \
-    '{query: "mutation($id: String!, $body: String!) { commentCreate(input: {issueId: $id, body: $body}) { success } }",
-      variables: {id: $id, body: $body}}' -c >"$tmp/comment.json"
-  curl -sS https://api.linear.app/graphql -H @"$tmp/auth" -H 'Content-Type: application/json' \
-    --data "$(cat "$tmp/comment.json")" | jq -e '.data.commentCreate.success' >/dev/null \
+  # Comment first, so the PR link reaches Linear even if the In Review move fails.
+  linear 'mutation($id: String!, $body: String!) { commentCreate(input: {issueId: $id, body: $body}) { success } }' \
+    "$(issue_vars '{body: $b}' --arg b "[agent] PR: $pr")" | jq -e '.data.commentCreate.success' >/dev/null \
     || { echo "Linear comment failed" >&2; return 1; }
-  rm -f "$tmp/auth"
+  in_review
 }
 
 case "$PHASE" in
