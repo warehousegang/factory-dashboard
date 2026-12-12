@@ -29,6 +29,13 @@ describe("getLatestRun", () => {
     const latest = await getLatestRun(db);
     expect(latest?.ticket).toBe("FAC-11");
   });
+
+  it("returns the only run when there is one", async () => {
+    const [a] = generateFakeRuns(1, 3);
+    await db.insert(runs).values({ ...a, ticket: "FAC-12" });
+    const latest = await getLatestRun(db);
+    expect(latest?.ticket).toBe("FAC-12");
+  });
 });
 
 describe("replaceRuns", () => {
