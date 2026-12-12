@@ -33,7 +33,7 @@ jobs:
       - id: pick
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
-          N: 3
+          N: 6
         run: npx tsx scripts/pick-tickets.ts
       - if: steps.pick.outputs.count == '0'
         run: echo "nothing to do" >> "$GITHUB_STEP_SUMMARY"
@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
         ticket: ${{ fromJSON(needs.pick.outputs.matrix) }}
     services:
@@ -88,7 +88,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 6
       matrix:
         ticket: ${{ fromJSON(needs.pick.outputs.matrix) }}
     steps:
