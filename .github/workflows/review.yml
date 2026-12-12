@@ -25,6 +25,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # TEMPORARY diagnostic on test PR #5 only. Never prints K.
+      - name: Diagnose API key
+        env:
+          K: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          echo "K length: ${#K}"
+          case "$K" in sk-ant-*) echo "K starts with sk-ant-: yes" ;; *) echo "K starts with sk-ant-: no" ;; esac
+          curl -s https://api.anthropic.com/v1/messages \
+            -H "x-api-key: $K" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+            -d '{"model":"claude-opus-5-5","max_tokens":5,"messages":[{"role":"user","content":"hi"}]}' \
+            | jq -c '{type, error}'
+
       - name: Record start time
         id: start
         run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
