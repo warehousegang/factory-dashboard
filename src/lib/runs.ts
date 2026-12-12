@@ -13,3 +13,5 @@ export async function replaceRuns(db: Db, rows: NewRun[]): Promise<void> {
     if (rows.length > 0) await tx.insert(runs).values(rows);
   });
 }
+
+export const unusedDemo = () => { const x = 1; };
