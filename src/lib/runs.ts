@@ -1,9 +1,9 @@
-import { desc } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { type NewRun, type Run, runs } from "@/db/schema";
 
 export async function getLatestRun(db: Db): Promise<Run | null> {
-  const [row] = await db.select().from(runs).orderBy(desc(runs.startedAt)).limit(1);
+  const [row] = await db.select().from(runs).orderBy(asc(runs.startedAt)).limit(1);
   return row ?? null;
 }
 

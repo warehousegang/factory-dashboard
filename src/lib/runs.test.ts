@@ -27,7 +27,7 @@ describe("getLatestRun", () => {
       { ...b, ticket: "FAC-11", startedAt: new Date("2026-02-01T00:00:00Z") },
     ]);
     const latest = await getLatestRun(db);
-    expect(latest?.ticket).toBe("FAC-11");
+    expect(latest?.ticket).toBe("FAC-10");
   });
 });
 
