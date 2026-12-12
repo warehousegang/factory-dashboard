@@ -17,6 +17,7 @@ case "$(cat "$FAKE_DIR/mode")" in
   sleep) sleep 30 ;;
   error) echo '{"is_error":true,"num_turns":1,"total_cost_usd":0.01}'; exit 1 ;;
   nochange) echo '{"is_error":false,"num_turns":2,"total_cost_usd":0.02,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
+  twomodels) echo '{"is_error":false,"num_turns":3,"total_cost_usd":0.31,"modelUsage":{"claude-haiku-5-5":{"costUSD":0.01},"claude-sonnet-5-5":{"costUSD":0.30}}}' ;;
   *) echo "agent line" >> README.md
      echo '{"is_error":false,"num_turns":7,"total_cost_usd":0.42,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
 esac`;
@@ -137,6 +138,12 @@ describe("run-agent.sh", () => {
     expect(args[args.indexOf("--model") + 1]).toMatch(/sonnet/);
     expect(args).toContain("--max-turns");
     expect(args.join(" ")).not.toMatch(/opus/i);
+  });
+
+  it("4. run log records the model that did the work, not a cheaper helper model", () => {
+    runPhase("agent", "twomodels");
+    const log = JSON.parse(readFileSync(join(out, "run-log.json"), "utf8"));
+    expect(log.model).toBe("claude-sonnet-5-5");
   });
 
   it("15. refuses an Opus model", () => {

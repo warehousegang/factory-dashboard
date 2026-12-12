@@ -57,7 +57,7 @@ $(ticket description)"
     --argjson secs "$(($(date +%s) - start))" \
     '{ticket: $ticket, pr: null, status: $status, turns: ($r.num_turns // null),
       minutes: (($secs / 60 * 10 | round) / 10), total_cost_usd: ($r.total_cost_usd // null),
-      model: (($r.modelUsage // {} | keys | first) // $model)}' >"$LOG"
+      model: (($r.modelUsage // {} | to_entries | max_by(.value.costUSD // 0) | .key) // $model)}' >"$LOG"
   : >"$OUT_DIR/changes.patch"
   [ "$status" = agent-done ] && scrubbed bash -c 'git add -A && git diff --cached --binary' >"$OUT_DIR/changes.patch"
   echo "agent finished: $status"
