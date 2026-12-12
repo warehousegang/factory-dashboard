@@ -1,0 +1,37 @@
+name: Ingest
+
+# Loads run-log artifacts from nightly runs of the last 48 hours into the runs table.
+# Upserts by (ticket, started_at) and never deletes, so re-running inserts no duplicates.
+# Credentials: DATABASE_URL and the default GITHUB_TOKEN only.
+
+on:
+  schedule:
+    - cron: "0 12 * * *" # about 7 a.m. America/Detroit (EST); 8 a.m. during EDT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: ingest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate
+      - name: Ingest run logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx tsx scripts/ingest-runs.ts
