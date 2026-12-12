@@ -1,0 +1,38 @@
+# factory-dashboard: Claude Code rules
+
+`CLAUDE.md` and `AGENTS.md` hold the same rules. Agents read whichever one their tool loads.
+
+## Stack
+
+- Next.js 15 (App Router) + TypeScript, React 19
+- Postgres 16 with Drizzle ORM (`postgres` driver); migrations in `drizzle/`
+- Vitest (unit + integration, 70% coverage gate), Playwright (e2e smoke)
+- Deploy: Vercel. Local dev uses Postgres in Docker (`docker-compose.yml`).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `cp .env.example .env` | Local `DATABASE_URL` (never commit `.env`) |
+| `npm run db:up` | Start local Postgres in Docker |
+| `npm run db:migrate` | Apply migrations in `drizzle/` |
+| `npm run db:generate` | Generate a migration after editing `src/db/schema.ts` |
+| `npm run seed` | Replace the `runs` table with fake run data |
+| `npm run dev` | Start the app on http://localhost:3000 |
+| `npm run lint` | ESLint, warnings fail |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest with coverage (needs Postgres, migrated; clears the `runs` table) |
+| `npm run e2e` | Playwright smoke test (needs Postgres, migrated; seeds it first) |
+
+Full check before a PR: `npm run lint && npm run typecheck && npm test && npm run e2e`
+
+## Rules
+
+1. Keep PRs small: one ticket per PR.
+2. A PR may change at most 400 lines (additions + deletions, excluding `package-lock.json` and generated `drizzle/meta/`). Split work that is bigger.
+3. Never edit a test's expected value to make it pass. If a test looks wrong, stop and ask a human.
+4. Never touch `.github/`, `CLAUDE.md` or `AGENTS.md`. Humans own them.
+5. Only change files inside the ticket's allowed paths.
+6. No secrets in code. Config comes from environment variables. See `.env.example`.
+7. Write the failing test first, then the code.
+8. Fill in the task contract in the PR template, with evidence for each acceptance item.
