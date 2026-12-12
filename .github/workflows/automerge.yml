@@ -5,10 +5,11 @@ name: Automerge
 # within the 400-line limit. GitHub then merges only when every required check in the main
 # ruleset is green, review included. Anything else gets auto-merge turned off; protected or
 # oversized PRs also get the needs-human label. scripts/protected-paths.ts makes the decision.
-# The script comes from the base branch; PR code is never checked out or run.
+# pull_request_target: this workflow file and the script always come from the base branch,
+# so a PR cannot change either for its own run. PR code is never checked out or run.
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, ready_for_review, labeled]
 
 permissions:
