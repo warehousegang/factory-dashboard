@@ -1,0 +1,1 @@
+ALTER TABLE "runs" ADD CONSTRAINT "runs_ticket_started_at_unique" UNIQUE("ticket","started_at");
