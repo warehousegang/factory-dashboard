@@ -1,0 +1,123 @@
+name: Nightly
+
+# Picks up to N agent-ready FAC tickets and runs one headless Claude Code agent per ticket.
+# The agent job has only ANTHROPIC_API_KEY. Push, PR and the Linear comment happen in a
+# separate publish job on a fresh runner, with the factory GitHub App token and LINEAR_API_KEY.
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # about 1 a.m. America/Detroit (EST); 2 a.m. during EDT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    name: pick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      count: ${{ steps.pick.outputs.count }}
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - id: pick
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          N: 3
+        run: npx tsx scripts/pick-tickets.ts
+      - if: steps.pick.outputs.count == '0'
+        run: echo "nothing to do" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: build ${{ matrix.ticket.identifier }}
+    needs: pick
+    if: needs.pick.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        ticket: ${{ fromJSON(needs.pick.outputs.matrix) }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: factory, POSTGRES_PASSWORD: factory, POSTGRES_DB: factory }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U factory" --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgres://factory:factory@localhost:5432/factory
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Run agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TICKET_JSON: ${{ toJSON(matrix.ticket) }}
+          OUT_DIR: ${{ runner.temp }}/out
+        run: mkdir -p "$OUT_DIR" && scripts/run-agent.sh agent
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-fac-${{ matrix.ticket.number }}
+          path: |
+            ${{ runner.temp }}/out/run-log.json
+            ${{ runner.temp }}/out/changes.patch
+          retention-days: 7
+
+  publish:
+    name: publish ${{ matrix.ticket.identifier }}
+    needs: [pick, build]
+    if: always() && needs.pick.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        ticket: ${{ fromJSON(needs.pick.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4 # main, for the trusted script only
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: agent-fac-${{ matrix.ticket.number }}
+          path: ${{ runner.temp }}/out
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Push, open PR, comment on Linear
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          TICKET_JSON: ${{ toJSON(matrix.ticket) }}
+          OUT_DIR: ${{ runner.temp }}/out
+          REPO_URL: https://github.com/${{ github.repository }}.git
+        run: scripts/run-agent.sh publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: run-log-fac-${{ matrix.ticket.number }}
+          path: ${{ runner.temp }}/out/run-log.json
+          retention-days: 30

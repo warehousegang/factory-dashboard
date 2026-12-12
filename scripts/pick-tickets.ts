@@ -1,0 +1,128 @@
+// Picks up to N agent-ready FAC tickets from Linear for the nightly build matrix.
+import { appendFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+export type Issue = {
+  identifier: string;
+  number: number;
+  title: string;
+  url: string;
+  description: string;
+  createdAt: string;
+  state: string;
+  labels: string[];
+  blockerStates: string[]; // state types of issues that block this one
+};
+
+export type Picked = Pick<Issue, "identifier" | "number" | "title" | "url" | "description"> & {
+  branch: string;
+  prBody: string;
+};
+
+const PICKABLE_STATES = ["Todo", "Backlog"];
+const NEVER_PICK = ["scenario-4", "needs-human"];
+const CLOSED = ["completed", "canceled", "duplicate"];
+
+export function allowedPaths(description: string): string[] {
+  const line = description.match(/\*\*Allowed paths:\*\*(.*)/)?.[1] ?? "";
+  return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1].split("*")[0].replace(/^\.\//, "").replace(/\/$/, ""));
+}
+
+function overlaps(a: string[], b: string[]): boolean {
+  const inside = (x: string, y: string) => x === y || x.startsWith(`${y}/`) || y === "";
+  return a.some((x) => b.some((y) => inside(x, y) || inside(y, x)));
+}
+
+function section(description: string, heading: string): string {
+  return description.split(heading)[1]?.split(/\n\*\*(Test command|Forbidden|Evidence)/)[0].trim() ?? "";
+}
+
+function prBody(i: Issue): string {
+  const testCommand = i.description.match(/\*\*Test command:\*\*(.*)/)?.[1].trim() ?? "`npm test`";
+  return [
+    "## Task contract",
+    "",
+    `- **Task:** ${i.identifier}: ${i.title} (${i.url})`,
+    `- **Allowed paths:** ${allowedPaths(i.description).map((p) => `\`${p}\``).join(", ")}`,
+    `- **Acceptance:**\n\n${section(i.description, "**Acceptance**")}\n`,
+    `- **Test command:** ${testCommand}`,
+    "- **Evidence:** CI on this PR and the run-log artifact of the nightly run.",
+    "",
+    "Opened by the nightly agent. 🤖",
+  ].join("\n");
+}
+
+const slug = (title: string) =>
+  title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "");
+
+export function pickTickets(issues: Issue[], n: number): Picked[] {
+  const picked: { issue: Issue; paths: string[] }[] = [];
+  const eligible = issues
+    .filter((i) => i.labels.includes("agent-ready") && !i.labels.some((l) => NEVER_PICK.includes(l)))
+    .filter((i) => PICKABLE_STATES.includes(i.state))
+    .filter((i) => i.blockerStates.every((s) => CLOSED.includes(s)))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const issue of eligible) {
+    if (picked.length >= n) break;
+    const paths = allowedPaths(issue.description);
+    if (paths.length === 0 || picked.some((p) => overlaps(p.paths, paths))) continue;
+    picked.push({ issue, paths });
+  }
+  return picked.map(({ issue: i }) => ({
+    identifier: i.identifier,
+    number: i.number,
+    title: i.title,
+    url: i.url,
+    description: i.description,
+    branch: `fac-${i.number}-${slug(i.title)}`,
+    prBody: prBody(i),
+  }));
+}
+
+const QUERY = `query {
+  issues(first: 100, filter: { team: { key: { eq: "FAC" } }, labels: { name: { eq: "agent-ready" } } }) {
+    nodes { identifier number title url description createdAt state { name }
+      labels { nodes { name } } inverseRelations { nodes { type issue { state { type } } } } }
+  }
+}`;
+
+type Node = {
+  identifier: string; number: number; title: string; url: string; description: string | null; createdAt: string;
+  state: { name: string }; labels: { nodes: { name: string }[] };
+  inverseRelations: { nodes: { type: string; issue: { state: { type: string } } }[] };
+};
+
+export async function fetchIssues(apiKey: string, fetchImpl: typeof fetch = fetch): Promise<Issue[]> {
+  const res = await fetchImpl("https://api.linear.app/graphql", {
+    method: "POST",
+    headers: { Authorization: apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ query: QUERY }),
+  });
+  const json = res.ok ? await res.json() : null;
+  if (!json || json.errors || !json.data) throw new Error(`Linear API error (HTTP ${res.status})`);
+  return (json.data.issues.nodes as Node[]).map((n) => ({
+    identifier: n.identifier,
+    number: n.number,
+    title: n.title,
+    url: n.url,
+    description: n.description ?? "",
+    createdAt: n.createdAt,
+    state: n.state.name,
+    labels: n.labels.nodes.map((l) => l.name),
+    blockerStates: n.inverseRelations.nodes.filter((r) => r.type === "blocks").map((r) => r.issue.state.type),
+  }));
+}
+
+export async function run(opts: { apiKey: string; n: number; fetchImpl?: typeof fetch; log?: (s: string) => void }) {
+  const log = opts.log ?? console.log;
+  const matrix = pickTickets(await fetchIssues(opts.apiKey, opts.fetchImpl), opts.n);
+  log(matrix.length === 0 ? "nothing to do" : `picked: ${matrix.map((t) => t.identifier).join(", ")}`);
+  return { count: matrix.length, matrix };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { count, matrix } = await run({ apiKey: process.env.LINEAR_API_KEY ?? "", n: Number(process.env.N ?? 3) });
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `count=${count}\nmatrix=${JSON.stringify(matrix)}\n`);
+  }
+}

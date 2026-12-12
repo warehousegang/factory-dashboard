@@ -1,0 +1,162 @@
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+
+const SCRIPT = join(__dirname, "run-agent.sh");
+// Next's types make NODE_ENV required on ProcessEnv; these child envs don't need it.
+const envOf = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+const sh = (cmd: string, cwd?: string) => spawnSync("bash", ["-c", cmd], { cwd, encoding: "utf8" });
+
+// The agent's env is scrubbed, so the fake claude reads its mode from a file next to itself.
+const FAKE_CLAUDE = `#!/usr/bin/env bash
+FAKE_DIR=$(dirname "$0")
+printf '%s\\n' "$@" > "$FAKE_DIR/claude.args"; env > "$FAKE_DIR/claude.env"
+case "$(cat "$FAKE_DIR/mode")" in
+  sleep) sleep 30 ;;
+  error) echo '{"is_error":true,"num_turns":1,"total_cost_usd":0.01}'; exit 1 ;;
+  nochange) echo '{"is_error":false,"num_turns":2,"total_cost_usd":0.02,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
+  *) echo "agent line" >> README.md
+     echo '{"is_error":false,"num_turns":7,"total_cost_usd":0.42,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
+esac`;
+const FAKE_GH = `#!/usr/bin/env bash
+printf '%s\\n' "$@" > "$FAKE_DIR/gh.args"
+while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$FAKE_DIR/pr-body.md"; shift; done
+echo https://github.com/o/r/pull/99`;
+const FAKE_CURL = `#!/usr/bin/env bash
+printf '%s\\n' "$@" > "$FAKE_DIR/curl.args"
+echo '{"data":{"commentCreate":{"success":true}}}'`;
+
+const TICKET = {
+  identifier: "FAC-42",
+  number: 42,
+  title: "Add a README line",
+  url: "https://linear.app/x/issue/FAC-42",
+  description: "**Allowed paths:** `README.md`\n\nAdd one line.",
+  branch: "fac-42-add-a-readme-line",
+  prBody: "## Task contract\n\n- **Task:** FAC-42",
+};
+
+let dir: string, fake: string, work: string, out: string, remote: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "run-agent-"));
+  fake = join(dir, "fake");
+  out = join(dir, "out");
+  remote = join(dir, "origin.git");
+  work = join(dir, "work");
+  mkdirSync(fake);
+  mkdirSync(out);
+  for (const [name, body] of [["claude", FAKE_CLAUDE], ["gh", FAKE_GH], ["curl", FAKE_CURL]]) {
+    writeFileSync(join(fake, name), body);
+    chmodSync(join(fake, name), 0o755);
+  }
+  sh(`git init -q --bare -b main ${remote} && git clone -q ${remote} ${work} 2>/dev/null`);
+  sh(`echo hi > README.md && git add . && git -c user.name=t -c user.email=t@t commit -qm init && git push -q origin main`, work);
+});
+
+function runPhase(phase: "agent" | "publish", mode = "ok", timeout = "20") {
+  writeFileSync(join(fake, "mode"), mode);
+  return spawnSync("bash", [SCRIPT, phase], {
+    cwd: work,
+    encoding: "utf8",
+    env: envOf({
+      PATH: `${fake}:${process.env.PATH}`,
+      HOME: dir,
+      FAKE_DIR: fake,
+      TICKET_JSON: JSON.stringify(TICKET),
+      OUT_DIR: out,
+      WORKDIR: work,
+      REPO_URL: remote,
+      GITHUB_REPOSITORY: "o/r",
+      AGENT_TIMEOUT_SECONDS: timeout,
+      ANTHROPIC_API_KEY: "sk-ant-SECRET-A",
+      LINEAR_API_KEY: "lin_SECRET_L",
+      GH_TOKEN: "ghs_SECRET_G",
+      GITHUB_TOKEN: "ghs_SECRET_T",
+      APP_TOKEN: "ghs_SECRET_P",
+    }),
+  });
+}
+
+function runBoth(mode = "ok", timeout = "20") {
+  const a = runPhase("agent", mode, timeout);
+  const p = runPhase("publish", mode, timeout);
+  return { output: [a.stdout, a.stderr, p.stdout, p.stderr].join("\n"), log: JSON.parse(readFileSync(join(out, "run-log.json"), "utf8")) };
+}
+
+const remoteHasBranch = () => sh(`git ls-remote --heads ${remote} ${TICKET.branch}`).stdout.trim() !== "";
+
+describe("run-agent.sh", () => {
+  it("11. success: pushes the branch, opens a PR with the contract, comments [agent] on Linear", () => {
+    const { log } = runBoth("ok");
+    expect(remoteHasBranch()).toBe(true);
+    expect(sh(`git show ${TICKET.branch}:README.md`, remote).stdout).toContain("agent line");
+    const gh = readFileSync(join(fake, "gh.args"), "utf8");
+    expect(gh).toContain(TICKET.branch);
+    expect(readFileSync(join(fake, "pr-body.md"), "utf8")).toContain("## Task contract");
+    const curl = readFileSync(join(fake, "curl.args"), "utf8");
+    expect(curl).toContain('"body":"[agent] PR: https://github.com/o/r/pull/99"');
+    expect(log).toMatchObject({
+      ticket: "FAC-42",
+      pr: "https://github.com/o/r/pull/99",
+      status: "pr-opened",
+      turns: 7,
+      total_cost_usd: 0.42,
+      model: "claude-sonnet-5-5",
+    });
+    expect(typeof log.minutes).toBe("number");
+  });
+
+  it("12. timeout: run log says timeout, nothing pushed, no PR, no Linear comment", () => {
+    const { log } = runBoth("sleep", "1");
+    expect(log).toMatchObject({ ticket: "FAC-42", pr: null, status: "timeout" });
+    expect(remoteHasBranch()).toBe(false);
+    expect(existsSync(join(fake, "gh.args"))).toBe(false);
+    expect(existsSync(join(fake, "curl.args"))).toBe(false);
+  });
+
+  it("13. agent error: status failed, no PR", () => {
+    const { log } = runBoth("error");
+    expect(log).toMatchObject({ status: "failed", pr: null });
+    expect(remoteHasBranch()).toBe(false);
+    expect(existsSync(join(fake, "gh.args"))).toBe(false);
+  });
+
+  it("14. no changes: status no-changes, no PR", () => {
+    const { log } = runBoth("nochange");
+    expect(log).toMatchObject({ status: "no-changes", pr: null, turns: 2 });
+    expect(remoteHasBranch()).toBe(false);
+    expect(existsSync(join(fake, "gh.args"))).toBe(false);
+  });
+
+  it("15. calls claude on Sonnet with a turn limit, never Opus", () => {
+    runPhase("agent");
+    const args = readFileSync(join(fake, "claude.args"), "utf8").split("\n");
+    expect(args[args.indexOf("--model") + 1]).toMatch(/sonnet/);
+    expect(args).toContain("--max-turns");
+    expect(args.join(" ")).not.toMatch(/opus/i);
+  });
+
+  it("15. refuses an Opus model", () => {
+    const r = spawnSync("bash", [SCRIPT, "agent"], {
+      encoding: "utf8",
+      env: envOf({ PATH: `${fake}:${process.env.PATH}`, MODEL: "claude-opus-5-5", TICKET_JSON: "{}", OUT_DIR: out }),
+    });
+    expect(r.status).not.toBe(0);
+    expect(existsSync(join(fake, "claude.args"))).toBe(false);
+  });
+
+  it("16. never prints a secret", () => {
+    const { output } = runBoth("ok");
+    for (const s of ["SECRET-A", "SECRET_L", "SECRET_G", "SECRET_T", "SECRET_P"]) expect(output).not.toContain(s);
+  });
+
+  it("18. the agent's environment has no GitHub or Linear token", () => {
+    runPhase("agent");
+    const env = readFileSync(join(fake, "claude.env"), "utf8");
+    for (const v of ["LINEAR_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "APP_TOKEN"]) expect(env).not.toMatch(new RegExp(`^${v}=`, "m"));
+    expect(env).toMatch(/^ANTHROPIC_API_KEY=/m);
+  });
+});
