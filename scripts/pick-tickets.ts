@@ -33,8 +33,13 @@ function overlaps(a: string[], b: string[]): boolean {
   return a.some((x) => b.some((y) => inside(x, y) || inside(y, x)));
 }
 
-function section(description: string, heading: string): string {
-  return description.split(heading)[1]?.split(/\n\*\*(Test command|Forbidden|Evidence)/)[0].trim() ?? "";
+// The Acceptance heading starts a line: `**Acceptance**`, `**Acceptance:**` or `## Acceptance`.
+// The section ends at the next `**Test command|Forbidden|Evidence` line or markdown heading.
+function acceptance(description: string): string {
+  const start = description.match(/^(?:\*\*Acceptance:?\*\*:?|#{2,3} +Acceptance:?)[ \t]*/m);
+  if (start?.index === undefined) return "";
+  const rest = description.slice(start.index + start[0].length);
+  return rest.split(/\n(?:\*\*(?:Test command|Forbidden|Evidence)|#{1,3} )/)[0].trim();
 }
 
 function prBody(i: Issue): string {
@@ -44,7 +49,7 @@ function prBody(i: Issue): string {
     "",
     `- **Task:** ${i.identifier}: ${i.title} (${i.url})`,
     `- **Allowed paths:** ${allowedPaths(i.description).map((p) => `\`${p}\``).join(", ")}`,
-    `- **Acceptance:**\n\n${section(i.description, "**Acceptance**")}\n`,
+    `- **Acceptance:**\n\n${acceptance(i.description)}\n`,
     `- **Test command:** ${testCommand}`,
     "- **Evidence:** CI on this PR and the run-log artifact of the nightly run.",
     "",

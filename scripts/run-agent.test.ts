@@ -25,9 +25,12 @@ const FAKE_GH = `#!/usr/bin/env bash
 printf '%s\\n' "$@" > "$FAKE_DIR/gh.args"
 while [ $# -gt 0 ]; do [ "$1" = --body-file ] && cp "$2" "$FAKE_DIR/pr-body.md"; shift; done
 echo https://github.com/o/r/pull/99`;
+// Appends every call, so a test can see all Linear requests of one run. One reply serves every query.
 const FAKE_CURL = `#!/usr/bin/env bash
-printf '%s\\n' "$@" > "$FAKE_DIR/curl.args"
-echo '{"data":{"commentCreate":{"success":true}}}'`;
+printf '%s\\n' "$@" >> "$FAKE_DIR/curl.args"
+echo '{"data":{"commentCreate":{"success":true},"issueUpdate":{"success":true},"issueAddLabel":{"success":true},
+"issue":{"team":{"states":{"nodes":[{"id":"state-in-review"}]}}},"issueLabels":{"nodes":[{"id":"label-needs-human"}]}}}'`;
+const curlCalls = () => (existsSync(join(fake, "curl.args")) ? readFileSync(join(fake, "curl.args"), "utf8") : "");
 
 const TICKET = {
   identifier: "FAC-42",
@@ -115,7 +118,7 @@ describe("run-agent.sh", () => {
     expect(log).toMatchObject({ ticket: "FAC-42", pr: null, status: "timeout" });
     expect(remoteHasBranch()).toBe(false);
     expect(existsSync(join(fake, "gh.args"))).toBe(false);
-    expect(existsSync(join(fake, "curl.args"))).toBe(false);
+    expect(readFileSync(join(fake, "curl.args"), "utf8")).not.toContain("commentCreate");
   });
 
   it("13. agent error: status failed, no PR", () => {
@@ -159,6 +162,31 @@ describe("run-agent.sh", () => {
     const { output } = runBoth("ok");
     for (const s of ["SECRET-A", "SECRET_L", "SECRET_G", "SECRET_T", "SECRET_P"]) expect(output).not.toContain(s);
   });
+
+  it("FAC-25. success: moves the ticket to In Review, comments the PR, no needs-human", () => {
+    const { log } = runBoth("ok");
+    expect(log.status).toBe("pr-opened");
+    const calls = curlCalls();
+    expect(calls).toMatch(/issueUpdate[^\n]*state-in-review[^\n]*FAC-42|issueUpdate[^\n]*FAC-42[^\n]*state-in-review/);
+    expect(calls).toContain('"body":"[agent] PR: https://github.com/o/r/pull/99"');
+    expect(calls).not.toContain("issueAddLabel");
+    expect(calls).not.toContain("needs-human");
+  });
+
+  for (const [mode, timeout, status] of [
+    ["sleep", "1", "timeout"],
+    ["error", "20", "failed"],
+    ["nochange", "20", "no-changes"],
+  ]) {
+    it(`FAC-25. ${status}: adds needs-human, leaves the state, no PR comment`, () => {
+      const { log } = runBoth(mode, timeout);
+      expect(log.status).toBe(status);
+      const calls = curlCalls();
+      expect(calls).toMatch(/issueAddLabel[^\n]*label-needs-human[^\n]*FAC-42|issueAddLabel[^\n]*FAC-42[^\n]*label-needs-human/);
+      expect(calls).not.toContain("issueUpdate");
+      expect(calls).not.toContain("commentCreate");
+    });
+  }
 
   it("18. the agent's environment has no GitHub or Linear token", () => {
     runPhase("agent");

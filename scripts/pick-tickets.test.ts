@@ -73,6 +73,40 @@ describe("pickTickets", () => {
     expect(pickTickets([s4, nh], 3)).toEqual([]);
   });
 
+  it("FAC-25. never re-picks a ticket in In Review, even with agent-ready", () => {
+    expect(pickTickets([issue({ state: "In Review", labels: ["agent-ready"] })], 3)).toEqual([]);
+  });
+
+  it("FAC-25. parses an **Acceptance:** heading (with colon) into a non-empty section", () => {
+    const d = "**Allowed paths:** `src/a.ts`\n\n**Acceptance:**\n\n1. Colon works.\n\n**Test command:** `npm test`";
+    const [p] = pickTickets([issue({ description: d })], 3);
+    expect(p.prBody).toMatch(/- \*\*Acceptance:\*\*\n\n1\. Colon works\.\n/);
+  });
+
+  it("FAC-25. parses a ## Acceptance heading, ending at the next ## or **Test command**", () => {
+    const d1 = "**Allowed paths:** `src/b.ts`\n\n## Acceptance\n\n1. Hash works.\n\n## Notes\n\nNOT-ACCEPTANCE";
+    const d2 = "**Allowed paths:** `src/c.ts`\n\n## Acceptance\n\n1. Also works.\n\n**Test command:** `npm run x`";
+    const [p1, p2] = pickTickets([issue({ description: d1 }), issue({ description: d2 })], 3);
+    expect(p1.prBody).toContain("1. Hash works.");
+    expect(p1.prBody).not.toContain("NOT-ACCEPTANCE");
+    expect(p2.prBody).toContain("1. Also works.");
+    expect(p2.prBody.split("- **Test command:**")[0]).not.toContain("npm run x");
+  });
+
+  it("FAC-25. a backticked **Acceptance** in prose doesn't start the section early", () => {
+    const d =
+      "**Why:** the parser only knows `**Acceptance**`, so PROSE-AFTER-MENTION leaks.\n\n" +
+      "**Allowed paths:** `src/d.ts`\n\n**Acceptance**\n\n1. Real item.\n\n**Test command:** `npm test`";
+    const [p] = pickTickets([issue({ description: d })], 3);
+    expect(p.prBody).toMatch(/- \*\*Acceptance:\*\*\n\n1\. Real item\.\n/);
+    expect(p.prBody).not.toContain("PROSE-AFTER-MENTION");
+  });
+
+  it("FAC-25. still parses a plain **Acceptance** heading", () => {
+    const [p] = pickTickets([issue()], 3);
+    expect(p.prBody).toMatch(/- \*\*Acceptance:\*\*\n\n1\. Works\.\n/);
+  });
+
   it("builds branch fac-<n>-<slug> and a PR body with the contract block", () => {
     const [p] = pickTickets([issue({ number: 42, title: "Add a README line!" })], 3);
     expect(p.branch).toBe("fac-42-add-a-readme-line");
