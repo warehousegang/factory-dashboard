@@ -32,7 +32,7 @@ jobs:
       # Rules come from the base branch (main for every PR into main), not the PR head.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.ref }}
           persist-credentials: false
 
       - name: Claude review
