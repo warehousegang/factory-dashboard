@@ -126,7 +126,7 @@ export async function run(opts: { apiKey: string; n: number; fetchImpl?: typeof 
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { count, matrix } = await run({ apiKey: process.env.LINEAR_API_KEY ?? "", n: Number(process.env.N ?? 3) });
+  const { count, matrix } = await run({ apiKey: process.env.LINEAR_API_KEY ?? "", n: Number(process.env.N ?? 6) });
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `count=${count}\nmatrix=${JSON.stringify(matrix)}\n`);
   }
