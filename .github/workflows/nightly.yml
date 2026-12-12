@@ -8,6 +8,8 @@ on:
   schedule:
     - cron: "0 6 * * *" # about 1 a.m. America/Detroit (EST); 2 a.m. during EDT
   workflow_dispatch:
+  push: # TEMPORARY: manual test before this file is on main. Removed in the next commit.
+    branches: [admin/fac-2-nightlyyml-pick-build-jobs-n-3]
 
 permissions:
   contents: read
