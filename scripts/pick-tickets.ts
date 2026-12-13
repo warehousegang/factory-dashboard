@@ -32,13 +32,18 @@ function colocatedTests(path: string): string[] {
   return [`${path}/**/*.test.ts`];
 }
 
+// Only backticked text with a / or a file extension is a path (FAC-36): a note like
+// "the `latest-run-ticket` test ID" must not widen the contract.
+const looksLikePath = (text: string) => text.includes("/") || /\.[A-Za-z0-9]+$/.test(text);
+
 // Backticked paths, plus the unit tests next to each. Ticket wording like "tests and `e2e/x.spec.ts`"
 // therefore allows the tests without listing them.
 export function allowedPaths(description: string): string[] {
   const line = description.match(/\*\*Allowed paths:\*\*(.*)/)?.[1] ?? "";
-  const paths = [...line.matchAll(/`([^`]+)`/g)].map((m) =>
-    m[1].split("*")[0].replace(/^\.\//, "").replace(/\/$/, ""),
-  );
+  const paths = [...line.matchAll(/`([^`]+)`/g)]
+    .map((m) => m[1])
+    .filter(looksLikePath)
+    .map((p) => p.split("*")[0].replace(/^\.\//, "").replace(/\/$/, ""));
   return [...new Set([...paths, ...paths.flatMap(colocatedTests)])];
 }
 

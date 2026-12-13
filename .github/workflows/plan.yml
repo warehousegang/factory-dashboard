@@ -1,0 +1,65 @@
+name: Plan
+
+# The planner (FAC-32): reads the "Feature list (planner input)" Linear document and main, and writes the
+# next batch of task contracts as FAC tickets before the nightly run. Three steps, each with one secret:
+# context (LINEAR_API_KEY) -> Claude Sonnet with read-only tools (ANTHROPIC_API_KEY only; it writes nothing)
+# -> create (LINEAR_API_KEY), where scripts/plan-tickets.ts enforces protected paths, overlaps, duplicates
+# and PLAN_MAX. Nothing is written to the repo.
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # about 9:17 p.m. America/Detroit (EST); 10:17 p.m. during EDT; before the 1:23 a.m. nightly
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plan
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MODEL: claude-sonnet-5-5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Read the feature list and the FAC tickets
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          FEATURE_LIST_DOC_ID: ${{ vars.FEATURE_LIST_DOC_ID }}
+          OUT_DIR: ${{ runner.temp }}/plan # runner context: step env only, never job env (FAC-53)
+        run: mkdir -p "$OUT_DIR" && npx tsx scripts/plan-tickets.ts context
+      - name: Plan (Claude, read-only)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/plan
+        run: |
+          npx tsx scripts/plan-tickets.ts check-model "$MODEL"
+          prompt="$(cat scripts/planner-prompt.md)
+
+          ## Feature list
+          $(cat "$OUT_DIR/feature-list.md")
+
+          ## FAC tickets (identifier, state, title, scenario, allowed paths)
+          $(jq -r '.[] | "- \(.identifier) [\(.stateType)] \(.title) | \((.description | capture("\\*\\*Scenario:\\*\\*(?<s>[^\n]*)").s) // "") | \((.description | capture("\\*\\*Allowed paths:\\*\\*(?<p>[^\n]*)").p) // "")"' "$OUT_DIR/existing.json")
+
+          ## Files on main
+          $(git ls-files)"
+          claude -p "$prompt" --model "$MODEL" --max-turns 30 --output-format json \
+            --allowedTools "Read,Glob,Grep" \
+            --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,Bash,WebFetch,WebSearch" >"$OUT_DIR/model.json"
+      - name: Create tickets
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          PLAN_MAX: ${{ vars.PLAN_MAX }}
+          OUT_DIR: ${{ runner.temp }}/plan
+        run: npx tsx scripts/plan-tickets.ts create

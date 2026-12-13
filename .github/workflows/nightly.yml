@@ -121,3 +121,43 @@ jobs:
           name: run-log-fac-${{ matrix.ticket.number }}
           path: ${{ runner.temp }}/out/run-log.json
           retention-days: 30
+
+  # Keep going until the queue or the night's budget runs out (FAC-9). next reads tonight's run logs
+  # with a read-only token and decides (scripts/night-spend.ts); next-dispatch only re-runs this workflow.
+  next:
+    name: next
+    needs: [pick, publish]
+    if: always() && needs.pick.result == 'success' && needs.pick.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read }
+    outputs:
+      dispatch: ${{ steps.decide.outputs.dispatch }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4 # this run's logs
+        continue-on-error: true
+        with: { pattern: run-log-fac-*, path: "${{ runner.temp }}/logs" }
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          NIGHT_CAP_USD: ${{ vars.NIGHT_CAP_USD }}
+          LOCAL_LOGS: ${{ runner.temp }}/logs
+        run: npx tsx scripts/night-spend.ts
+
+  next-dispatch:
+    name: next-dispatch
+    needs: next
+    if: needs.next.outputs.dispatch == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run nightly.yml --ref main -R "$GITHUB_REPOSITORY"

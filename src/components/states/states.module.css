@@ -1,0 +1,33 @@
+.panel {
+  margin: var(--space-5, 2.5rem) 0; padding: clamp(1.25rem, 4vw, 3rem); box-sizing: border-box;
+  background: linear-gradient(160deg, var(--panel-from, #0a1330), var(--panel-to, #132a55));
+  border: 1px solid var(--border, #1e3360); border-radius: var(--radius-panel, 24px);
+  font-family: var(--font-sans, system-ui, sans-serif); color: var(--text, #e8ecf5);
+  /* Always a dark panel: pin text colors so light mode cannot leak dark text in. */
+  --text: #e8ecf5; --muted: #a9b4c8;
+}
+.eyebrow {
+  margin: 0 0 0.5rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.75rem;
+  text-transform: uppercase; letter-spacing: 0.2em; color: var(--accent, #4f86f7);
+}
+.panel h1 { margin: 0 0 1rem; font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.15; color: var(--text, #e8ecf5); }
+.text { margin: 0 0 1.5rem; color: var(--muted, #a9b4c8); font-size: 1.125rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+.primary {
+  display: inline-block; padding: 0.7rem 1.5rem; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent, #4f86f7); color: #070b16; font: inherit; font-weight: 700; text-decoration: none;
+}
+.secondary { color: var(--text, #e8ecf5); text-decoration: underline; }
+.primary:focus-visible, .secondary:focus-visible { outline: 3px solid var(--accent-2, #7ef0c8); outline-offset: 3px; }
+.bars { display: grid; gap: 1rem; }
+.bar {
+  height: 1.25rem; border-radius: 8px; background-color: #3a4560;
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent);
+  background-size: 200% 100%; animation: shimmer 1.4s linear infinite;
+}
+.bar:nth-child(1) { width: 60%; }
+.bar:nth-child(2) { width: 90%; }
+.bar:nth-child(3) { width: 75%; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; background-image: none; } }

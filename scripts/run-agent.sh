@@ -86,10 +86,15 @@ linear() {
 issue_vars() { jq -nc --arg id "$(ticket identifier)" "{id: \$id} + $1" "${@:2}"; }
 
 # No PR (failed, timeout, no-changes): keep the ticket's state, label it needs-human so it isn't re-picked.
+# The label comes from the issue's own team first, then a workspace label (one with no team), never
+# another team's label (FAC-27).
 needs_human() {
   local label
-  label=$(linear 'query { issueLabels(filter: {name: {eq: "needs-human"}}) { nodes { id } } }' '{}' \
-    | jq -er '.data.issueLabels.nodes[0].id') || { echo "Linear: needs-human label not found" >&2; return 1; }
+  label=$(linear 'query($id: String!) { issue(id: $id) { team { labels(filter: {name: {eq: "needs-human"}}) { nodes { id } } } } }' \
+    "$(issue_vars '{}')" | jq -er '.data.issue.team.labels.nodes[0].id') \
+    || label=$(linear 'query { issueLabels(filter: {name: {eq: "needs-human"}, team: {null: true}}) { nodes { id } } }' '{}' \
+      | jq -er '.data.issueLabels.nodes[0].id') \
+    || { echo "Linear: needs-human label not found in the issue's team or the workspace" >&2; return 1; }
   linear 'mutation($id: String!, $labelId: String!) { issueAddLabel(id: $id, labelId: $labelId) { success } }' \
     "$(issue_vars '{labelId: $l}' --arg l "$label")" | jq -e '.data.issueAddLabel.success' >/dev/null \
     || { echo "Linear: adding needs-human failed" >&2; return 1; }

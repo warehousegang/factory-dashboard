@@ -21,6 +21,11 @@ describe("runs table", () => {
         "model",
         "started_at",
         "finished_at",
+        "merged",
+        "merged_at",
+        "review_conclusion",
+        "autofix_rounds",
+        "lines_changed",
       ].sort(),
     );
   });
@@ -32,5 +37,17 @@ describe("runs table", () => {
     for (const c of [cols.ticket, cols.status, cols.turns, cols.minutes, cols.costUsd, cols.model, cols.startedAt]) {
       expect(c.notNull).toBe(true);
     }
+  });
+});
+
+describe("FAC-10. PR outcome columns", () => {
+  it("are nullable, typed, and autofix_rounds defaults to 0", () => {
+    const c = getTableColumns(runs);
+    for (const col of [c.merged, c.mergedAt, c.reviewConclusion, c.autofixRounds, c.linesChanged]) {
+      expect(col.notNull, col.name).toBe(false);
+    }
+    expect([c.merged.columnType, c.mergedAt.columnType, c.reviewConclusion.columnType]).toEqual(["PgBoolean", "PgTimestamp", "PgText"]);
+    expect([c.autofixRounds.columnType, c.linesChanged.columnType]).toEqual(["PgInteger", "PgInteger"]);
+    expect(c.autofixRounds.default).toBe(0);
   });
 });

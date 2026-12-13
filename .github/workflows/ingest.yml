@@ -2,7 +2,8 @@ name: Ingest
 
 # Loads run-log artifacts from nightly runs of the last 48 hours into the runs table.
 # Upserts by (ticket, started_at) and never deletes, so re-running inserts no duplicates.
-# Credentials: DATABASE_URL and the default GITHUB_TOKEN only.
+# Then fills each run's PR outcome (merged, review result, autofix rounds) with read-only GET calls.
+# Credentials: DATABASE_URL and the default GITHUB_TOKEN only (read-only).
 
 on:
   schedule:
@@ -12,6 +13,8 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
+  checks: read
 
 concurrency:
   group: ingest

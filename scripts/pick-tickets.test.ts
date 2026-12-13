@@ -161,6 +161,28 @@ describe("FAC-34. allowedPaths adds co-located unit tests", () => {
   });
 });
 
+describe("FAC-36. allowedPaths keeps only backticked text that looks like a path", () => {
+  const paths = (line: string) => allowedPaths(`**Allowed paths:** ${line}\n\n**Acceptance**\n\n1. x.`);
+
+  it("A8. `latest-run-ticket` (a test ID) is dropped; `src/app/page.tsx` is kept", () => {
+    expect(paths("`src/app/page.tsx` (the `latest-run-ticket` test ID stays)")).toEqual(["src/app/page.tsx"]);
+  });
+
+  it("A9. text with a / or a file extension counts; bare words, flags and commands do not", () => {
+    expect(paths("`README.md`, `drizzle/`, `src/lib/a.ts`, `agent-ready`, `--coverage`, `npm test`, `scenario-4`")).toEqual([
+      "README.md",
+      "drizzle",
+      "src/lib/a.ts",
+      "src/lib/a.test.ts",
+    ]);
+  });
+
+  it("A10. a ticket whose only backticked words are not paths has no allowed paths, so it is never picked", () => {
+    expect(paths("`agent-ready` only")).toEqual([]);
+    expect(pickTickets([issue({ description: "**Allowed paths:** `latest-run-ticket`\n\n**Acceptance**\n\n1. x." })], 3)).toEqual([]);
+  });
+});
+
 describe("FAC-34. contract", () => {
   it("A6. copies the ticket's Test command unchanged", () => {
     const cmd = "`npm test -- scripts --coverage.enabled=false`";
