@@ -189,6 +189,15 @@ describe("updateOutcomes (FAC-10)", () => {
   });
 });
 
+describe("pendingPrNumbers order", () => {
+  it("11. PRs never fetched (merged null) come before closed-unmerged ones, so old closed PRs can't starve new ones", async () => {
+    const closed = await row({ merged: false });
+    const fresh = await row();
+    const closed2 = await row({ merged: false });
+    expect(await pendingPrNumbers(db)).toEqual([fresh.prNumber, closed.prNumber, closed2.prNumber]);
+  });
+});
+
 describe("formatOutcomes", () => {
   it("9. the job summary says how many PR outcomes were updated, and why it stopped", () => {
     expect(formatOutcomes({ updated: 3, missing: [7], rateLimited: false })).toContain("| PR outcomes updated | 3 |");

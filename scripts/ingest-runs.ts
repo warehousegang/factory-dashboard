@@ -145,11 +145,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const result = await ingestLogs(db, entries);
     result.skipped.push(...failed);
-    // PR outcomes (FAC-10) come after the run logs, so a GitHub problem never blocks ingesting them.
-    const outcomes = await updateOutcomes(db, { repo, token: process.env.GH_TOKEN ?? "" });
-    const summary = `${formatSummary(result)}\n${formatOutcomes(outcomes)}`;
+    const summary = formatSummary(result);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
     console.log(summary);
+    // PR outcomes (FAC-10) come after the run logs and their summary; a GitHub problem only warns.
+    try {
+      const outcomes = formatOutcomes(await updateOutcomes(db, { repo, token: process.env.GH_TOKEN ?? "" }));
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${outcomes}`);
+      console.log(outcomes);
+    } catch (err) {
+      console.warn(`::warning::PR outcomes not updated: ${err instanceof Error ? err.message : String(err)}`);
+    }
   } finally {
     await close();
   }

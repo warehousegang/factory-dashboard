@@ -2,7 +2,7 @@
 // lines changed. Called by scripts/ingest-runs.ts after the run logs are loaded.
 // Read-only: GET requests with the workflow's GITHUB_TOKEN. A deleted PR (404) is skipped with a warning;
 // a rate limit (403 with no requests left, or 429) stops cleanly and keeps what was already written.
-import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../src/db/client";
 import { runs } from "../src/db/schema";
 
@@ -36,12 +36,14 @@ async function reviewConclusion(opts: Opts, sha: string): Promise<string | null>
 }
 
 export async function pendingPrNumbers(db: Db): Promise<number[]> {
+  // Never-fetched PRs first, then closed-unmerged ones; oldest first within each. A rate limit then
+  // spends its budget on new outcomes before re-checking PRs that were closed without merging.
   const rows = await db
-    .selectDistinct({ pr: runs.prNumber })
+    .selectDistinct({ pr: runs.prNumber, merged: runs.merged })
     .from(runs)
     .where(and(isNotNull(runs.prNumber), or(isNull(runs.merged), eq(runs.merged, false))))
-    .orderBy(asc(runs.prNumber)); // oldest PRs first, so a rate limit still makes steady progress
-  return rows.map((r) => r.pr as number);
+    .orderBy(sql`${runs.merged} asc nulls first`, asc(runs.prNumber));
+  return [...new Set(rows.map((r) => r.pr as number))];
 }
 
 export async function updateOutcomes(db: Db, opts: Opts): Promise<OutcomeResult> {
