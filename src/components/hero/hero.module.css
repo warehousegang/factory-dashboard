@@ -8,9 +8,11 @@
   background-size: 32px 32px, 32px 32px, auto;
   border: 1px solid var(--border, #1e3360); border-radius: var(--radius-panel, 24px);
   font-family: var(--font-sans, system-ui, sans-serif); color: var(--text, #e8ecf5); overflow: hidden;
+  /* The hero is always a dark panel: pin its own theme so light mode cannot leak dark text in. */
+  --bg: #070b16; --text: #e8ecf5; --muted: #a9b4c8; --accent: #4f86f7; --border: #1e3360;
 }
-.columns { display: grid; grid-template-columns: 1fr; gap: 2rem; margin-bottom: 2rem; }
-@media (min-width: 900px) { .columns { grid-template-columns: 1.3fr 1fr; align-items: center; } }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; margin-bottom: 2rem; }
+@media (min-width: 1100px) { .columns { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; } }
 .left, .right { min-width: 0; }
 .breadcrumb { margin: 0 0 1rem; font-size: 0.875rem; color: var(--muted, #a9b4c8); }
 .breadcrumb a { color: var(--muted, #a9b4c8); text-decoration: underline; }
@@ -18,10 +20,13 @@
   margin: 0 0 0.5rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.75rem;
   text-transform: uppercase; letter-spacing: 0.2em; color: var(--accent, #4f86f7);
 }
-.wordmark { font-size: clamp(3rem, 15vw, 7.5rem); line-height: 1; letter-spacing: -0.04em; margin: 0 0 1.25rem; white-space: nowrap; }
-.light { font-weight: 300; color: var(--text, #e8ecf5); }
+.wordmark {
+  font-size: clamp(3.5rem, 6.5vw, 7.5rem); line-height: 1; letter-spacing: -0.04em; margin: 0 0 1.25rem;
+  max-width: 100%; overflow-wrap: normal; word-break: keep-all; color: var(--text, #e8ecf5);
+}
+.light { font-weight: 300; white-space: nowrap; color: var(--text, #e8ecf5); }
 .heavy {
-  font-weight: 900; color: var(--accent, #4f86f7);
+  font-weight: 900; white-space: nowrap; color: var(--accent, #4f86f7);
   background: linear-gradient(90deg, #9cc4ff, var(--accent, #4f86f7), var(--accent-2, #7ef0c8));
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }

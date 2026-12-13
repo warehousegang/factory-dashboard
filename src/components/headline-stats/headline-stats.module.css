@@ -16,5 +16,5 @@
   margin: 0 0 var(--space-2); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em;
   font-family: var(--font-mono, ui-monospace, monospace); color: var(--muted, #a9b4c8);
 }
-.night p { margin: 0 0 var(--space-2); }
+.night p { margin: 0 0 var(--space-2); color: var(--muted, #a9b4c8); }
 .night p:last-child { margin-bottom: 0; }
