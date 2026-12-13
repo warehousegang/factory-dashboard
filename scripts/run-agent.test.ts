@@ -30,6 +30,7 @@ echo https://github.com/o/r/pull/99`;
 // Appends every call, so a test can see all Linear requests of one run. One reply serves every query.
 const FAKE_CURL = `#!/usr/bin/env bash
 printf '%s\\n' "$@" >> "$FAKE_DIR/curl.args"
+[ -e "$FAKE_DIR/reply.json" ] && { cat "$FAKE_DIR/reply.json"; exit 0; }
 STATES='[{"id":"state-in-review"}]'; [ -e "$FAKE_DIR/no-review-state" ] && STATES='[]'
 echo '{"data":{"commentCreate":{"success":true},"issueUpdate":{"success":true},"issueAddLabel":{"success":true},
 "issue":{"team":{"states":{"nodes":'"$STATES"'}}},"issueLabels":{"nodes":[{"id":"label-needs-human"}]}}}'`;
@@ -201,6 +202,47 @@ describe("run-agent.sh", () => {
       expect(calls).not.toContain("commentCreate");
     });
   }
+
+  // FAC-27: one reply serves every query, holding both the team's labels and the workspace's.
+  const labelReply = (team: string[], workspace: string[]) =>
+    writeFileSync(
+      join(fake, "reply.json"),
+      JSON.stringify({
+        data: {
+          issueAddLabel: { success: true },
+          issue: { team: { labels: { nodes: team.map((id) => ({ id })) } } },
+          issueLabels: { nodes: workspace.map((id) => ({ id })) },
+        },
+      }),
+    );
+  const addLabelCalls = () => curlCalls().split("\n").filter((l) => l.includes("issueAddLabel"));
+
+  it("FAC-27. C1: another team's needs-human listed first: publish applies the issue's team label", () => {
+    labelReply(["label-factory"], ["label-other-team", "label-factory"]);
+    const { log } = runBoth("error");
+    expect(log.status).toBe("failed");
+    expect(addLabelCalls()).toHaveLength(1);
+    expect(addLabelCalls()[0]).toContain("label-factory");
+    expect(addLabelCalls()[0]).not.toContain("label-other-team");
+  });
+
+  it("FAC-27. C2: no label in the issue's team: falls back to a workspace label (one with no team)", () => {
+    labelReply([], ["label-workspace"]);
+    runBoth("error");
+    expect(addLabelCalls()).toHaveLength(1);
+    expect(addLabelCalls()[0]).toContain("label-workspace");
+    const lookup = curlCalls().split("\n").find((l) => l.includes("issueLabels("));
+    expect(lookup).toMatch(/team: *\{ *null: *true *\}/);
+  });
+
+  it("FAC-27. C3: neither exists: publish fails loudly and adds no label", () => {
+    labelReply([], []);
+    runPhase("agent", "error");
+    const p = runPhase("publish", "error");
+    expect(p.status).not.toBe(0);
+    expect(p.stderr).toContain("needs-human label not found");
+    expect(addLabelCalls()).toHaveLength(0);
+  });
 
   it("18. the agent's environment has no GitHub or Linear token", () => {
     runPhase("agent");
