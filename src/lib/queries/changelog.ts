@@ -17,12 +17,23 @@ export type ChangelogCard = {
 export type ChangelogNight = { night: string; cards: ChangelogCard[] };
 export type Changelog = { nights: ChangelogNight[]; runCount: number; totalCostUsd: number };
 
-const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Detroit", year: "numeric", month: "2-digit", day: "2-digit" });
+const fmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Detroit",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
 
-// A night runs 6 p.m.–6 a.m. Detroit time and is named for the evening it starts.
-// Shifting 6h back puts 6 p.m. at local noon, so the local date is the night's date.
+// A night runs 6 p.m.–6 a.m. Detroit local time and is named for the evening it starts.
+// The local date and hour come from Intl, so the offset in force on that date (EST/EDT) applies.
 export function nightKey(d: Date): string {
-  return fmt.format(new Date(d.getTime() - 6 * 3600_000));
+  const p: Record<string, string> = {};
+  for (const part of fmt.formatToParts(d)) p[part.type] = part.value;
+  const date = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day)));
+  if (Number(p.hour) < 6) date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
 }
 
 export function buildChangelog(rows: Run[], titles: Map<number, string>): Changelog {
