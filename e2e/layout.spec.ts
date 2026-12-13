@@ -35,3 +35,13 @@ test("theme: body is navy and header has a gradient line", async ({ page }) => {
   expect(line.image).toContain("linear-gradient");
   expect(line.height).toBe("1px");
 });
+
+test("theme: next/font fonts are used, not the system fallbacks", async ({ page }) => {
+  await page.goto("/");
+  const fonts = await page.evaluate(() => ({
+    body: getComputedStyle(document.body).fontFamily,
+    nav: getComputedStyle(document.querySelector("nav")!).fontFamily,
+  }));
+  expect(fonts.body).toMatch(/Space[_ ]Grotesk/);
+  expect(fonts.nav).toMatch(/JetBrains[_ ]Mono/);
+});

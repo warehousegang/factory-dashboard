@@ -10,8 +10,8 @@
   --accent-2: #7ef0c8;
   --accent-gradient: linear-gradient(90deg, #cfe0ff, var(--accent), var(--accent-2));
   --line-gradient: linear-gradient(90deg, #ff6bb5, #2dd4bf);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* --font-sans and --font-mono come from next/font in layout.tsx (class on <html>).
+     Defining them here as well would override the loaded fonts. */
   --radius-panel: 24px;
   --glow: 0 0 40px rgba(79, 134, 247, 0.18);
   --grid-line: rgba(255, 255, 255, 0.04);
