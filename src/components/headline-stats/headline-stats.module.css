@@ -1,0 +1,6 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-3); margin: 0 0 var(--space-5); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; padding: var(--space-3) var(--space-4); }
+.card dt { color: var(--muted); font-size: var(--text-sm); }
+.card dd { margin: 0; font-size: var(--text-xl); font-weight: 700; font-family: var(--mono); }
+.night h2 { margin: 0 0 var(--space-2); }
+.night p { margin: 0 0 var(--space-2); }
