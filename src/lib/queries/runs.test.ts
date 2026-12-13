@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createDb } from "@/db/client";
 import { runs } from "@/db/schema";
 import { generateFakeRuns } from "../fake-runs";
-import { PAGE_SIZE, formatFinishedAt, getRunsPage, parsePage, prUrl } from "./runs";
+import { PAGE_SIZE, formatFinishedAt, getRunsPage, getStatusCounts, parsePage, prUrl } from "./runs";
 
 const { db, close } = createDb(process.env.DATABASE_URL!);
 
@@ -64,6 +64,48 @@ describe("getRunsPage", () => {
   it("caps the page at the last page", async () => {
     await db.insert(runs).values(generateFakeRuns(60, 5).map((r, i) => ({ ...r, ticket: `FAC-${i}` })));
     const last = await getRunsPage(db, Number.MAX_SAFE_INTEGER);
+    expect(last.page).toBe(2);
+    expect(last.rows).toHaveLength(10);
+  });
+});
+
+describe("status filter", () => {
+  const seed = async (n: number, statuses: string[]) =>
+    db.insert(runs).values(generateFakeRuns(n, 5).map((r, i) => ({ ...r, ticket: `FAC-${i}`, status: statuses[i % statuses.length] })));
+
+  it("counts one chip per distinct status", async () => {
+    await seed(6, ["failed", "agent-done", "failed"]);
+    const counts = await getStatusCounts(db);
+    expect(Object.fromEntries(counts.map((c) => [c.status, c.count]))).toEqual({ failed: 4, "agent-done": 2 });
+  });
+
+  it("filters rows and total by a known status", async () => {
+    await seed(6, ["failed", "no-changes"]);
+    const res = await getRunsPage(db, 1, "failed");
+    expect(res.total).toBe(3);
+    expect(res.status).toBe("failed");
+    expect(res.rows.every((r) => r.status === "failed")).toBe(true);
+  });
+
+  it.each(["<script>", "nope", "' OR 1=1 --", ""])("treats unknown status %j as All", async (bad) => {
+    await seed(6, ["failed", "timeout"]);
+    const res = await getRunsPage(db, 1, bad);
+    expect(res.total).toBe(6);
+    expect(res.rows).toHaveLength(6);
+    expect(res.status).toBeNull();
+  });
+
+  it("treats a missing or repeated status as All", async () => {
+    await seed(4, ["failed", "timeout"]);
+    expect((await getRunsPage(db, 1, undefined)).total).toBe(4);
+    expect((await getRunsPage(db, 1, ["failed", "timeout"])).total).toBe(4);
+  });
+
+  it("caps the page to the filtered total", async () => {
+    // 120 runs, 60 failed -> 2 filtered pages (unfiltered would be 3)
+    await seed(120, ["failed", "succeeded"]);
+    const last = await getRunsPage(db, Number.MAX_SAFE_INTEGER, "failed");
+    expect(last.pageCount).toBe(2);
     expect(last.page).toBe(2);
     expect(last.rows).toHaveLength(10);
   });
