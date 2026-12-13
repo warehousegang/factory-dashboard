@@ -13,9 +13,9 @@ test("first row is the newest run and PR links to the repo", async ({ page }) =>
   await expect(first.getByRole("cell").first()).toHaveText(newest.ticket);
   await expect(first.getByRole("cell").nth(2)).toHaveText(newest.status);
   if (newest.prNumber) {
-    await expect(first.getByRole("link")).toHaveAttribute("href", `https://github.com/warehousegang/factory-dashboard/pull/${newest.prNumber}`);
+    await expect(first.getByRole("cell").nth(1).getByRole("link")).toHaveAttribute("href", `https://github.com/warehousegang/factory-dashboard/pull/${newest.prNumber}`);
   }
-  const hrefs = await page.getByTestId("run-row").getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  const hrefs = await page.getByTestId("run-row").locator("td:nth-child(2)").getByRole("link").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   expect(hrefs.length).toBeGreaterThan(0);
   for (const h of hrefs) expect(h).toMatch(/^https:\/\/github\.com\/warehousegang\/factory-dashboard\/pull\/\d+$/);
 });
