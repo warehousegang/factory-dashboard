@@ -40,6 +40,19 @@ export function sinceNightStart<T extends { createdAt: string }>(runs: T[], now:
   return runs.filter((r) => Date.parse(r.createdAt) >= start);
 }
 
+// Runs of one workflow, from `call` (gh api … --jq, one JSON object per line). A workflow that doesn't
+// exist on main yet (404, e.g. autofix.yml before FAC-8 lands) has no runs; any other error is thrown.
+export function listRuns(workflow: string, call: () => string): { id: number; createdAt: string }[] {
+  let out: string;
+  try {
+    out = call();
+  } catch (err) {
+    if (/HTTP 404|Not Found/.test(err instanceof Error ? err.message : String(err))) return [];
+    throw err;
+  }
+  return out.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+}
+
 export function capFrom(value: string | undefined): number {
   if (value === undefined || value === "") return DEFAULT_CAP_USD;
   const cap = Number(value);
@@ -92,9 +105,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const dir = mkdtempSync(join(tmpdir(), "night-"));
   const since = nightStart(now).toISOString();
   for (const wf of ["nightly.yml", "autofix.yml"]) {
-    const out = execFileSync("gh", ["api", "--paginate", `repos/${env("GITHUB_REPOSITORY")}/actions/workflows/${wf}/runs?per_page=100&created=>=${since}`,
-      "--jq", ".workflow_runs[] | {id, createdAt: .created_at}"], { encoding: "utf8" });
-    const runs = out.split("\n").filter(Boolean).map((l) => JSON.parse(l) as { id: number; createdAt: string });
+    const runs = listRuns(wf, () => execFileSync("gh", ["api", "--paginate", `repos/${env("GITHUB_REPOSITORY")}/actions/workflows/${wf}/runs?per_page=100&created=>=${since}`,
+      "--jq", ".workflow_runs[] | {id, createdAt: .created_at}"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
     for (const r of sinceNightStart(runs, now).filter((x) => String(x.id) !== env("GITHUB_RUN_ID"))) {
       try {
         execFileSync("gh", ["run", "download", String(r.id), "-R", env("GITHUB_REPOSITORY"), "-p", "run-log-fac-*", "-D", join(dir, String(r.id))], { stdio: "ignore" });

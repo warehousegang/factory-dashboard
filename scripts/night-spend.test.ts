@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type NightInput, capFrom, decide, nightStart, sinceNightStart, summary } from "./night-spend";
+import { type NightInput, capFrom, decide, listRuns, nightStart, sinceNightStart, summary } from "./night-spend";
 
 // 2 a.m. EST on Dec 13 2026 (07:00 UTC): inside the night.
 const NIGHT = new Date("2026-12-13T07:00:00Z");
@@ -90,5 +90,21 @@ describe("summary", () => {
     expect(md).toContain("| Tickets done tonight (PRs opened) | 1 |");
     expect(md).toContain("| Spend so far | $10.90 of $10.00 |");
     expect(md).toContain("| Decision | stop: cap reached |");
+  });
+});
+
+describe("listRuns", () => {
+  const notFound = () => {
+    throw new Error("gh: Not Found (HTTP 404)");
+  };
+
+  it("N12. a workflow that doesn't exist yet (404, e.g. autofix.yml before FAC-8 lands) has no runs", () => {
+    expect(listRuns("autofix.yml", notFound)).toEqual([]);
+  });
+
+  it("N13. parses one run per line; any other GitHub error still fails loudly", () => {
+    const ok = () => '{"id":1,"createdAt":"2026-12-13T06:23:00Z"}\n{"id":2,"createdAt":"2026-12-13T07:00:00Z"}\n';
+    expect(listRuns("nightly.yml", ok)).toEqual([{ id: 1, createdAt: "2026-12-13T06:23:00Z" }, { id: 2, createdAt: "2026-12-13T07:00:00Z" }]);
+    expect(() => listRuns("nightly.yml", () => { throw new Error("gh: Server Error (HTTP 502)"); })).toThrow(/502/);
   });
 });
