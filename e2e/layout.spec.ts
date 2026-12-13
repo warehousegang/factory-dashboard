@@ -23,3 +23,15 @@ test("header does not overflow at 375px", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await expect(page.getByRole("link", { name: "How it works" })).toBeVisible();
 });
+
+test("theme: body is navy and header has a gradient line", async ({ page }) => {
+  await page.goto("/");
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe("rgb(7, 11, 22)");
+  const line = await page.getByRole("banner").evaluate((el) => {
+    const s = getComputedStyle(el, "::after");
+    return { image: s.backgroundImage, height: s.height };
+  });
+  expect(line.image).toContain("linear-gradient");
+  expect(line.height).toBe("1px");
+});
