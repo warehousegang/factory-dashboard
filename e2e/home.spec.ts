@@ -35,16 +35,31 @@ for (const width of [1440, 1024]) {
   test(`at ${width}px the wordmark and run panel do not overlap`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    const word = await page.getByTestId("wordmark").boundingBox();
+    // Measure the glyphs themselves (a Range over the wordmark's text), not its block box,
+    // which always fills its grid cell and so could never overlap the panel.
+    const w = await page.getByTestId("wordmark").evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
     const panel = await page.getByTestId("pipeline-panel").boundingBox();
-    expect(word).not.toBeNull();
+    expect(w.width).toBeGreaterThan(0);
     expect(panel).not.toBeNull();
-    const w = word!;
     const p = panel!;
     const intersects = w.x < p.x + p.width && p.x < w.x + w.width && w.y < p.y + p.height && p.y < w.y + w.height;
     expect(intersects).toBe(false);
   });
 }
+
+test('the "Last night" lines use the muted colour', async ({ page }) => {
+  await page.goto("/");
+  const lines = page.getByRole("region", { name: "Last night" }).locator("p");
+  expect(await lines.count()).toBeGreaterThan(0);
+  for (const color of await lines.evaluateAll((els) => els.map((el) => getComputedStyle(el).color))) {
+    expect(color).toBe("rgb(169, 180, 200)");
+  }
+});
 
 for (const scheme of ["light", "dark"] as const) {
   test(`h1 has readable contrast on the hero panel in ${scheme} mode`, async ({ page }) => {
