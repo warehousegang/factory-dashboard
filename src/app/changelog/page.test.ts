@@ -1,3 +1,4 @@
+import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,10 +11,15 @@ vi.mock("@/lib/queries/changelog", async (orig) => ({
 
 import ChangelogPage from "./page";
 
+// The test runner compiles JSX with the classic runtime, which needs React in scope.
+vi.stubGlobal("React", React);
+
 const EMPTY = "Nothing built yet. The swarm runs nightly at about 1 a.m. Eastern.";
 
 describe("ChangelogPage", () => {
-  beforeEach(() => getChangelog.mockReset());
+  beforeEach(() => {
+    getChangelog.mockReset();
+  });
 
   it("rejects when the database read fails, never showing the empty state", async () => {
     getChangelog.mockRejectedValue(new Error("db down"));
