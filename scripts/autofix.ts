@@ -75,7 +75,7 @@ export function checkPatch(patch: string, prBody: string): { ok: boolean; reason
   return { ok: reasons.length === 0, reasons };
 }
 
-// The Evidence block (up to "Opened by" or the end) becomes the agent's text: fenced, no backticks, 60 lines/4000 chars.
+// The Evidence block (up to "Opened by", the next "## " or the end) becomes the agent's text: fenced, no backticks, 60 lines/4000 chars.
 export function refreshEvidence(body: string, evidence: string): string {
   const e = evidence.replace(/[`\r]/g, "").replace(/\s+$/, "");
   const at = body.indexOf("- **Evidence:**");
@@ -84,8 +84,8 @@ export function refreshEvidence(body: string, evidence: string): string {
   const kept = lines.slice(0, 60).join("\n");
   const cut = lines.length > 60 || kept.length > 4000 ? "\n(truncated)" : "";
   const block = `- **Evidence:**\n\n\`\`\`text\n${kept.slice(0, 4000)}\n\`\`\`${cut}`;
-  const end = body.indexOf("\n\nOpened by", at);
-  return body.slice(0, at) + block + (end < 0 ? "" : body.slice(end));
+  const end = body.slice(at).search(/\n\n(Opened by|## )/);
+  return body.slice(0, at) + block + (end < 0 ? "" : body.slice(at + end));
 }
 
 type AgentResult = { num_turns?: number; total_cost_usd?: number; modelUsage?: Record<string, { costUSD?: number }> } | null;

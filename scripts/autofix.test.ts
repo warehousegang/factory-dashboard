@@ -195,6 +195,11 @@ describe("refreshEvidence", () => {
     expect(refreshEvidence("no contract", "x")).toBe("no contract");
   });
 
+  it("E4. sections after Evidence (## Notes) are kept when there is no 'Opened by' line", () => {
+    const body = "- **Evidence:** old\n\n## Notes\n\nKeep me.";
+    expect(refreshEvidence(body, "new")).toBe("- **Evidence:**\n\n```text\nnew\n```\n\n## Notes\n\nKeep me.");
+  });
+
   it("E3. long evidence is cut to 60 lines and marked (truncated)", () => {
     const out = refreshEvidence(BODY, Array.from({ length: 80 }, (_, i) => `l${i}`).join("\n"));
     expect(out).toContain("l59\n```\n(truncated)");
