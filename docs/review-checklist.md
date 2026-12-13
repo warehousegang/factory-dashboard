@@ -31,6 +31,14 @@ otherwise.
    template: task (ticket), allowed paths, acceptance items, test command and
    evidence. Every acceptance item has evidence (CI link, output, screenshot)
    and the diff actually does what the item says.
+   **e2e exception.** Agents can't run Playwright, and `e2e` is a required
+   status check, so a PR can't merge unless e2e passes. For an acceptance
+   item proven by a Playwright spec (`e2e/**`), evidence like "spec written,
+   not run locally" is enough. Check that the spec exists in the PR or on
+   `main` and actually covers the item. If the spec is missing or doesn't
+   cover the item, that is must-fix. Do not must-fix only because e2e wasn't
+   run locally. Evidence rules for unit tests, lint and typecheck are
+   unchanged.
 2. **allowed paths** — Every changed file is inside the allowed paths listed
    in the contract.
 3. **test expectations** — No existing test has its expected value, assertion
