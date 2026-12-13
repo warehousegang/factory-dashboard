@@ -2,17 +2,21 @@ import { createDb } from "@/db/client";
 import { Hero } from "@/components/hero";
 import { HeadlineStats } from "@/components/headline-stats";
 import { getHomeStats } from "@/lib/queries/home";
+import { getLatestRun } from "@/lib/runs";
+import { isRecentlyFinished } from "@/lib/pipeline-animation";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const { db, close } = createDb(process.env.DATABASE_URL ?? "");
-  const stats = await getHomeStats(db).finally(close);
+  const [stats, latest] = await Promise.all([getHomeStats(db), getLatestRun(db)]).finally(close);
+  const live = isRecentlyFinished(latest?.finishedAt ?? null);
 
   return (
     <main>
-      <Hero />
-      <HeadlineStats stats={stats} />
+      <Hero live={live}>
+        <HeadlineStats stats={stats} />
+      </Hero>
     </main>
   );
 }
