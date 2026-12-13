@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      OUT_DIR: ${{ runner.temp }}/plan
       MODEL: claude-sonnet-5-5
     steps:
       - uses: actions/checkout@v4
@@ -37,10 +36,12 @@ jobs:
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           FEATURE_LIST_DOC_ID: ${{ vars.FEATURE_LIST_DOC_ID }}
+          OUT_DIR: ${{ runner.temp }}/plan # runner context: step env only, never job env (FAC-53)
         run: mkdir -p "$OUT_DIR" && npx tsx scripts/plan-tickets.ts context
       - name: Plan (Claude, read-only)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/plan
         run: |
           npx tsx scripts/plan-tickets.ts check-model "$MODEL"
           prompt="$(cat scripts/planner-prompt.md)
@@ -60,4 +61,5 @@ jobs:
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           PLAN_MAX: ${{ vars.PLAN_MAX }}
+          OUT_DIR: ${{ runner.temp }}/plan
         run: npx tsx scripts/plan-tickets.ts create
