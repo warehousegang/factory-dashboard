@@ -37,12 +37,17 @@ for (const width of [1440, 1024]) {
     await page.goto("/");
     // Measure the glyphs themselves (a Range over the wordmark's text), not its block box,
     // which always fills its grid cell and so could never overlap the panel.
-    const w = await page.getByTestId("wordmark").evaluate((el) => {
+    await page.evaluate(() => document.fonts.ready);
+    const { w, column } = await page.getByTestId("wordmark").evaluate((el) => {
       const range = document.createRange();
       range.selectNodeContents(el);
       const r = range.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
+      const c = el.parentElement!.getBoundingClientRect();
+      return { w: { x: r.x, y: r.y, width: r.width, height: r.height }, column: { left: c.left, right: c.right } };
     });
+    // The glyphs stay inside their own column, so they cannot reach into the gap or the panel.
+    expect(w.x).toBeGreaterThanOrEqual(column.left - 1);
+    expect(w.x + w.width).toBeLessThanOrEqual(column.right + 1);
     const panel = await page.getByTestId("pipeline-panel").boundingBox();
     expect(w.width).toBeGreaterThan(0);
     expect(panel).not.toBeNull();
