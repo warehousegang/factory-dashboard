@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Autofix agent phase (FAC-8): one fix round on a red agent PR, checked out in WORKDIR.
-# Runs `claude -p` (Sonnet, at most 30 turns) with only ANTHROPIC_API_KEY in its environment.
-# Reads INPUT_DIR/{log.txt,findings.txt,contract.md,meta.json}; writes OUT_DIR/{changes.patch,
-# evidence.md,stop.md,run-log.json}. The publish job checks the patch before anything is pushed.
+# Autofix agent phase (FAC-8): one round in WORKDIR; `claude -p` (Sonnet, 30 turns) sees only ANTHROPIC_API_KEY.
+# INPUT_DIR/{log.txt,findings.txt,contract.md,meta.json} -> OUT_DIR/{changes.patch,evidence.md,stop.md,run-log.json}.
 set -euo pipefail
 
 MODEL="${MODEL:-claude-sonnet-5-5}"

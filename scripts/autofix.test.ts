@@ -165,6 +165,16 @@ describe("parsePatch / checkPatch", () => {
     expect(checkPatch(PATCH, "no contract").ok).toBe(false);
   });
 
+  it("C7. a file header git quoted or can't be parsed (unusual name, spaces) rejects the whole patch", () => {
+    const quoted = `${PATCH}diff --git "a/src/\\303\\251.ts" "b/src/\\303\\251.ts"\nnew file mode 100644\n--- /dev/null\n+++ "b/src/\\303\\251.ts"\n@@ -0,0 +1 @@\n+x\n`;
+    expect(checkPatch(quoted, "- **Allowed paths:** `src/`")).toEqual({
+      ok: false,
+      reasons: ['unparseable file header: diff --git "a/src/\\303\\251.ts" "b/src/\\303\\251.ts"'],
+    });
+    const spaced = "diff --git a/src/a b.ts b/src/a b.ts\n--- a/src/a b.ts\n+++ b/src/a b.ts\n@@ -1 +1 @@\n-a\n+b\n";
+    expect(checkPatch(spaced, "- **Allowed paths:** `src/`").ok).toBe(false);
+  });
+
   it("C6. an empty patch is not ok", () => {
     expect(checkPatch("", body("`src/`"))).toEqual({ ok: false, reasons: ["empty patch"] });
   });

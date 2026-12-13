@@ -1,6 +1,5 @@
-// Autofix (FAC-8): up to 2 agent fix rounds on a red agent PR, then needs-human.
-// Pure decisions for .github/workflows/autofix.yml; the workflow does every GitHub and Linear call.
-// Usage: npx tsx scripts/autofix.ts plan|findings|check|evidence|log  (JSON or text on stdin, see the CLI below)
+// Autofix (FAC-8) decisions for .github/workflows/autofix.yml, which makes every GitHub and Linear call.
+// Usage: npx tsx scripts/autofix.ts plan|trim|findings|check|evidence|log  (input on stdin, see the CLI below)
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { allowedPaths } from "./pick-tickets";
@@ -39,11 +38,14 @@ export function mustFixFindings(comments: ReviewComment[], headSha: string): str
 
 export const trimLog = (log: string, lines = 300) => log.split("\n").slice(-lines).join("\n");
 
+// Quoted ("a/…") or spaced names don't match: checkPatch then rejects the whole patch (fail closed).
+const HEADER = /^diff --git a\/(\S+) b\/(\S+)$/;
+
 export function parsePatch(patch: string): ChangedFile[] {
   const files: ChangedFile[] = [];
   let f: ChangedFile | undefined;
   for (const line of patch.split("\n")) {
-    const head = line.match(/^diff --git a\/(.+) b\/(.+)$/);
+    const head = line.match(HEADER);
     if (head) {
       f = { path: head[2], status: "modified", additions: 0, deletions: 0 };
       if (head[1] !== head[2]) Object.assign(f, { previousPath: head[1], status: "renamed" });
@@ -57,9 +59,10 @@ export function parsePatch(patch: string): ChangedFile[] {
   return files;
 }
 
-// A patch may change only files inside the PR contract's allowed paths, and never a protected path
-// (which includes changed lines in an existing test, i.e. an expected value).
+// Only files inside the contract's allowed paths, never a protected path (incl. changed lines in a test).
 export function checkPatch(patch: string, prBody: string): { ok: boolean; reasons: string[] } {
+  const bad = patch.split("\n").filter((l) => l.startsWith("diff --git ") && !HEADER.test(l));
+  if (bad.length > 0) return { ok: false, reasons: bad.map((l) => `unparseable file header: ${l}`) };
   const files = parsePatch(patch);
   if (files.length === 0) return { ok: false, reasons: ["empty patch"] };
   const allowed = allowedPaths(prBody);
@@ -72,8 +75,7 @@ export function checkPatch(patch: string, prBody: string): { ok: boolean; reason
   return { ok: reasons.length === 0, reasons };
 }
 
-// Replaces the Evidence block (up to the closing "Opened by" line or the end) with the agent's text,
-// fenced and without backticks, capped like the nightly publish step: 60 lines, 4000 characters.
+// The Evidence block (up to "Opened by" or the end) becomes the agent's text: fenced, no backticks, 60 lines/4000 chars.
 export function refreshEvidence(body: string, evidence: string): string {
   const e = evidence.replace(/[`\r]/g, "").replace(/\s+$/, "");
   const at = body.indexOf("- **Evidence:**");
