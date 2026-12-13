@@ -50,6 +50,58 @@ describe("isProtected", () => {
   });
 });
 
+describe("isProtected: the swarm's machinery (FAC-41)", () => {
+  it("F1. every path from acceptance item 1 is protected", () => {
+    for (const p of [
+      "scripts/pick-tickets.ts",
+      "scripts/run-agent.sh",
+      "scripts/lib/deep/x.ts",
+      "docs/review-checklist.md",
+      "drizzle/0002_add_column.sql",
+      "drizzle/meta/_journal.json",
+      "src/db/schema.ts",
+      "src/db/client.ts",
+      "src/lib/runs.ts",
+      "package.json",
+      "package-lock.json",
+      "vitest.config.ts",
+      "playwright.config.ts",
+      "eslint.config.mjs",
+      "tsconfig.json",
+      "next.config.ts",
+      "vercel.json",
+    ]) {
+      expect(isProtected(p), p).toBe(true);
+    }
+  });
+
+  it("F2. ordinary app code stays unprotected", () => {
+    for (const p of [
+      "src/lib/queries/trends.ts",
+      "src/app/trends/page.tsx",
+      "src/lib/runs.test.ts",
+      "src/dbx/a.ts",
+      "docs/other.md",
+      "src/scripts/a.ts",
+      "src/package.json",
+      "web/tsconfig.json",
+    ]) {
+      expect(isProtected(p), p).toBe(false);
+    }
+  });
+
+  it("F3. a rename into or out of a new protected path counts both ways", () => {
+    expect(isProtectedChange(file("scripts/x.ts", { status: "renamed", previousPath: "src/lib/x.ts" }))).toBe(true);
+    expect(isProtectedChange(file("src/lib/x.ts", { status: "renamed", previousPath: "scripts/x.ts" }))).toBe(true);
+    expect(isProtectedChange(file("docs/old.sql", { status: "renamed", previousPath: "drizzle/0001_x.sql" }))).toBe(true);
+  });
+
+  it("F4. a PR touching only scripts/ needs a human and gets no auto-merge", () => {
+    const d = decide(pr({ review: "success", files: [file("scripts/pick-tickets.ts")] }));
+    expect(d).toEqual({ action: "disable", needsHuman: true, reasons: ["protected: scripts/pick-tickets.ts"] });
+  });
+});
+
 describe("isProtectedChange", () => {
   it("4. a rename into or out of a protected path counts", () => {
     expect(isProtectedChange(file("docs/ci.yml", { status: "renamed", previousPath: ".github/workflows/ci.yml" }))).toBe(true);
@@ -73,7 +125,7 @@ describe("isProtectedChange", () => {
   });
 
   it("5c. removed lines in non-test code are fine", () => {
-    expect(isProtectedChange(file("src/lib/runs.ts", { additions: 3, deletions: 9 }))).toBe(false);
+    expect(isProtectedChange(file("src/lib/queries/trends.ts", { additions: 3, deletions: 9 }))).toBe(false);
   });
 });
 
