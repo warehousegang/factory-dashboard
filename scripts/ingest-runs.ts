@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { type Db, createDb } from "../src/db/client";
 import type { NewRun } from "../src/db/schema";
 import { upsertRun } from "../src/lib/runs";
+import { formatOutcomes, updateOutcomes } from "./github-outcomes";
 
 export type NightlyRun = { id: number; runStartedAt: string };
 export type Artifact = { id: number; name: string; expired: boolean; createdAt: string };
@@ -144,7 +145,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const result = await ingestLogs(db, entries);
     result.skipped.push(...failed);
-    const summary = formatSummary(result);
+    // PR outcomes (FAC-10) come after the run logs, so a GitHub problem never blocks ingesting them.
+    const outcomes = await updateOutcomes(db, { repo, token: process.env.GH_TOKEN ?? "" });
+    const summary = `${formatSummary(result)}\n${formatOutcomes(outcomes)}`;
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
     console.log(summary);
   } finally {
