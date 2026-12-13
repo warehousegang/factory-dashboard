@@ -6,7 +6,7 @@ name: Ingest
 
 on:
   schedule:
-    - cron: "0 12 * * *" # about 7 a.m. America/Detroit (EST); 8 a.m. during EDT
+    - cron: "37 12 * * *" # about 7:37 a.m. America/Detroit (EST); 8:37 a.m. during EDT; off the hour, which GitHub skips less often
   workflow_dispatch:
 
 permissions:
