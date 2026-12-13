@@ -37,6 +37,24 @@ describe("nightKey", () => {
   });
 });
 
+describe("nightKey across daylight-saving changes", () => {
+  it("6:15 p.m. EDT on spring-forward day -> that evening's night", () => {
+    expect(nightKey(new Date("2027-03-14T22:15:00Z"))).toBe("2027-03-14");
+  });
+  it("5:45 a.m. EDT the morning after spring-forward -> previous evening's night", () => {
+    expect(nightKey(new Date("2027-03-15T09:45:00Z"))).toBe("2027-03-14");
+  });
+  it("5:30 a.m. EST on fall-back morning -> night of Oct 31", () => {
+    expect(nightKey(new Date("2026-11-01T10:30:00Z"))).toBe("2026-10-31");
+  });
+  it("6:30 p.m. EDT in July -> same-day night", () => {
+    expect(nightKey(new Date("2026-07-01T22:30:00Z"))).toBe("2026-07-01");
+  });
+  it("5:30 a.m. EST in December -> previous evening's night", () => {
+    expect(nightKey(new Date("2026-12-12T10:30:00Z"))).toBe("2026-12-11");
+  });
+});
+
 describe("buildChangelog", () => {
   const rows = [
     mk("FAC-1", "2026-12-03T06:00:00Z", 10),
