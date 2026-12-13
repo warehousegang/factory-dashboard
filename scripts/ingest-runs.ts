@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { type Db, createDb } from "../src/db/client";
 import type { NewRun } from "../src/db/schema";
 import { upsertRun } from "../src/lib/runs";
+import { formatOutcomes, updateOutcomes } from "./github-outcomes";
 
 export type NightlyRun = { id: number; runStartedAt: string };
 export type Artifact = { id: number; name: string; expired: boolean; createdAt: string };
@@ -147,6 +148,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const summary = formatSummary(result);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
     console.log(summary);
+    // PR outcomes (FAC-10) come after the run logs and their summary; a GitHub problem only warns.
+    try {
+      const outcomes = formatOutcomes(await updateOutcomes(db, { repo, token: process.env.GH_TOKEN ?? "" }));
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${outcomes}`);
+      console.log(outcomes);
+    } catch (err) {
+      console.warn(`::warning::PR outcomes not updated: ${err instanceof Error ? err.message : String(err)}`);
+    }
   } finally {
     await close();
   }
