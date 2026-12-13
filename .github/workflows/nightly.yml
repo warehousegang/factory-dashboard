@@ -6,7 +6,7 @@ name: Nightly
 
 on:
   schedule:
-    - cron: "0 6 * * *" # about 1 a.m. America/Detroit (EST); 2 a.m. during EDT
+    - cron: "23 6 * * *" # about 1:23 a.m. America/Detroit (EST); 2:23 a.m. during EDT; off the hour, which GitHub skips less often
   workflow_dispatch:
 
 permissions:
