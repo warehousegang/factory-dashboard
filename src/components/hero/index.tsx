@@ -11,7 +11,7 @@ export function Hero() {
       </p>
       <div className={styles.actions}>
         <Link href="/runs" className={styles.primary}>See every run</Link>
-        <Link href="/how-it-works" className={styles.secondary}>How it works</Link>
+        <Link href="/how-it-works" className={styles.secondary}>How the swarm works</Link>
         <a href={REPO_URL} className={styles.secondary}>Source</a>
       </div>
     </section>
