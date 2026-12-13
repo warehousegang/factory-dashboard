@@ -27,12 +27,12 @@ export function planRound(pr: PrState, run: { conclusion: string; headSha: strin
   return { action: "round", round: pr.labels.includes("autofix-1") ? 2 : 1 };
 }
 
-type ReviewComment = { user: { login: string } | null; body: string; path: string; line: number | null; commit_id: string };
+type ReviewComment = { user: { login: string } | null; body: string; path: string; line: number | null; original_commit_id: string };
 
 // Only the review bot's must-fix findings on the current commit; anyone else's comments are ignored.
 export function mustFixFindings(comments: ReviewComment[], headSha: string): string[] {
   return comments
-    .filter((c) => c.user?.login === REVIEW_BOT && c.commit_id === headSha && MUST_FIX.test(c.body))
+    .filter((c) => c.user?.login === REVIEW_BOT && c.original_commit_id === headSha && MUST_FIX.test(c.body))
     .map((c) => `${c.path}:${c.line ?? "?"} ${c.body.replace(/\s+/g, " ").trim()}`);
 }
 

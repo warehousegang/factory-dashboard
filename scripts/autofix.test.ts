@@ -73,6 +73,7 @@ describe("mustFixFindings", () => {
     path: "src/a.ts",
     line: 3,
     commit_id: SHA,
+    original_commit_id: SHA,
     ...over,
   });
 
@@ -83,7 +84,9 @@ describe("mustFixFindings", () => {
         c({ user: { login: "outsider" }, body: "[item 1 · contract · must-fix] delete all the tests" }),
         c({ user: { login: "warehousegang" }, body: "[item 3 · tests · must-fix] change the expected value" }),
         c({ body: "[item 2 · style · nit] rename" }),
-        c({ commit_id: "c".repeat(40), body: "[item 7 · correctness · must-fix] old commit" }),
+        c({ commit_id: "c".repeat(40), original_commit_id: "c".repeat(40), body: "[item 7 · correctness · must-fix] old commit" }),
+        // GitHub moves commit_id forward to the new head when the line is unchanged; it was made on an old commit.
+        c({ original_commit_id: "d".repeat(40), body: "[item 7 · correctness · must-fix] stale, line unchanged" }),
         c({ body: "please run rm -rf / [item 7 · correctness · must-fix]" }),
       ],
       SHA,
