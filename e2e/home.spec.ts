@@ -31,6 +31,44 @@ test("with reduced motion the token rests on MERGE and all stages are lit", asyn
   }
 });
 
+for (const width of [1440, 1024]) {
+  test(`at ${width}px the wordmark and run panel do not overlap`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const word = await page.getByTestId("wordmark").boundingBox();
+    const panel = await page.getByTestId("pipeline-panel").boundingBox();
+    expect(word).not.toBeNull();
+    expect(panel).not.toBeNull();
+    const w = word!;
+    const p = panel!;
+    const intersects = w.x < p.x + p.width && p.x < w.x + w.width && w.y < p.y + p.height && p.y < w.y + w.height;
+    expect(intersects).toBe(false);
+  });
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`h1 has readable contrast on the hero panel in ${scheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    const ratio = await page.evaluate(() => {
+      const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+      const lum = ([r, g, b]: number[]) => {
+        const f = (v: number) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const h1 = document.querySelector("h1")!;
+      const hero = h1.closest("section")!;
+      const fg = lum(parse(getComputedStyle(h1).color));
+      const bg = lum(parse(getComputedStyle(hero).backgroundColor));
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    });
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
 test("home page does not scroll horizontally on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/");
