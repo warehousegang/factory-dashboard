@@ -56,6 +56,13 @@ export function summaryLine(c: Changelog, nightCount = c.nights.length): string 
   return runLabel + " across " + nightLabel + ", $" + c.totalCostUsd.toFixed(2) + " total.";
 }
 
+export const EMPTY_CHANGELOG = "Nothing built yet. The swarm runs nightly at about 1 a.m. Eastern.";
+
+// The line at the top of /changelog: the empty-state message with no runs, else the summary.
+export function changelogHeadline(c: Changelog): { kind: "empty" | "summary"; text: string } {
+  return c.runCount === 0 ? { kind: "empty", text: EMPTY_CHANGELOG } : { kind: "summary", text: summaryLine(c) };
+}
+
 export async function getChangelog(
   db: Db,
   getTitles: (n: number[]) => Promise<Map<number, string>> = fetchPrTitles,

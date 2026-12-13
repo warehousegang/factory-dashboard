@@ -1,12 +1,11 @@
-import { type Changelog, summaryLine } from "@/lib/queries/changelog";
+import { type Changelog, changelogHeadline } from "@/lib/queries/changelog";
 
 export function ChangelogView({ changelog }: { changelog: Changelog }) {
-  if (changelog.runCount === 0) {
-    return <p data-testid="changelog-empty">Nothing built yet. The swarm runs nightly at about 1 a.m. Eastern.</p>;
-  }
+  const headline = changelogHeadline(changelog);
+  if (headline.kind === "empty") return <p data-testid="changelog-empty">{headline.text}</p>;
   return (
     <>
-      <p data-testid="changelog-summary">{summaryLine(changelog)}</p>
+      <p data-testid="changelog-summary">{headline.text}</p>
       {changelog.nights.map((n) => (
         <section key={n.night} data-testid="changelog-night" aria-label={"Night of " + n.night}>
           <h2>Night of {n.night}</h2>

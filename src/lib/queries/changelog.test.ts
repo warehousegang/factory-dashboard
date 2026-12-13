@@ -3,7 +3,7 @@ import { createDb } from "@/db/client";
 import { runs } from "@/db/schema";
 import { generateFakeRuns } from "../fake-runs";
 import { REPO_URL } from "./latest-run";
-import { buildChangelog, getChangelog, nightKey, summaryLine } from "./changelog";
+import { buildChangelog, changelogHeadline, getChangelog, nightKey, summaryLine } from "./changelog";
 
 const { db, close } = createDb(process.env.DATABASE_URL!);
 beforeEach(async () => {
@@ -70,6 +70,21 @@ describe("summaryLine", () => {
   it("formats runs, nights and total", () => {
     expect(summaryLine({ nights: [], runCount: 3, totalCostUsd: 5 }, 2)).toBe("3 runs across 2 nights, $5.00 total.");
     expect(summaryLine({ nights: [], runCount: 1, totalCostUsd: 1.5 }, 1)).toBe("1 run across 1 night, $1.50 total.");
+  });
+});
+
+describe("changelogHeadline", () => {
+  it("acceptance 4: with no runs, the page text is the empty-state message", async () => {
+    const empty = await getChangelog(db, async () => new Map());
+    expect(changelogHeadline(empty)).toEqual({
+      kind: "empty",
+      text: "Nothing built yet. The swarm runs nightly at about 1 a.m. Eastern.",
+    });
+  });
+
+  it("with runs, the page text is the summary line", () => {
+    const c = { nights: [{ night: "2026-12-03", cards: [] }], runCount: 2, totalCostUsd: 3 };
+    expect(changelogHeadline(c)).toEqual({ kind: "summary", text: "2 runs across 1 night, $3.00 total." });
   });
 });
 
