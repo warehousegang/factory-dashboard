@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" role="img" aria-labelledby="t">
+  <title id="t">The nightly loop</title>
+  <style>
+    text { font: 14px system-ui, sans-serif; fill: #111; text-anchor: middle; }
+    .box { fill: #f4f4f5; stroke: #52525b; stroke-width: 1.5; }
+    .ok { fill: #dcfce7; stroke: #15803d; stroke-width: 1.5; }
+    .bad { fill: #fee2e2; stroke: #b91c1c; stroke-width: 1.5; }
+    .q { fill: #fef9c3; stroke: #a16207; stroke-width: 1.5; }
+    .arrow { stroke: #52525b; stroke-width: 1.5; fill: none; marker-end: url(#a); }
+    .small { font-size: 12px; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#52525b"/>
+    </marker>
+  </defs>
+  <rect class="box" x="10" y="40" width="130" height="50" rx="6"/><text x="75" y="70">Linear tickets</text>
+  <rect class="box" x="190" y="40" width="130" height="50" rx="6"/><text x="255" y="70">Pick script</text>
+  <rect class="box" x="370" y="40" width="130" height="50" rx="6"/><text x="435" y="70">Parallel agents</text>
+  <rect class="box" x="550" y="40" width="130" height="50" rx="6"/><text x="615" y="70">Pull request</text>
+  <rect class="q" x="730" y="35" width="150" height="60" rx="6"/><text x="805" y="70">Checks green?</text>
+  <path class="arrow" d="M140 65H188"/>
+  <path class="arrow" d="M320 65H368"/>
+  <path class="arrow" d="M500 65H548"/>
+  <path class="arrow" d="M680 65H728"/>
+
+  <path class="arrow" d="M805 95V150"/><text class="small" x="830" y="125">green</text>
+  <rect class="ok" x="700" y="150" width="210" height="60" rx="6"/>
+  <text x="805" y="176">Merged</text><text class="small" x="805" y="196">protected paths always by a human</text>
+  <path class="arrow" d="M805 210V270"/>
+  <rect class="ok" x="740" y="270" width="130" height="50" rx="6"/><text x="805" y="300">Dashboard</text>
+
+  <path class="arrow" d="M760 95L560 230"/><text class="small" x="640" y="150">red</text>
+  <rect class="bad" x="440" y="230" width="150" height="50" rx="6"/><text x="515" y="260">Needs human</text>
+  <path class="arrow" d="M440 255H330"/>
+  <rect class="box" x="190" y="230" width="140" height="50" rx="6"/><text x="260" y="260">Morning QA</text>
+  <path class="arrow" d="M260 280V340"/>
+  <rect class="box" x="190" y="340" width="140" height="50" rx="6"/><text x="260" y="370">New tickets</text>
+</svg>
