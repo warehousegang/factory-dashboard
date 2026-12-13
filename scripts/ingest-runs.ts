@@ -1,4 +1,4 @@
-// Loads run-log artifacts from recent nightly runs into the runs table (FAC-7).
+// Loads run-log artifacts from recent nightly and autofix runs into the runs table (FAC-7, FAC-8).
 // Upserts by (ticket, started_at), never deletes. Invalid logs are skipped and counted.
 // Needs DATABASE_URL, GITHUB_REPOSITORY and a token the gh CLI can use (GH_TOKEN).
 import { execFileSync } from "node:child_process";
@@ -18,8 +18,10 @@ export type IngestResult = { inserted: number; updated: number; skipped: { sourc
 
 const WINDOW_HOURS = 48;
 const ARTIFACT_NAME = /^run-log-fac-\d+$/;
-// Every status scripts/run-agent.sh can write.
-const STATUSES = ["agent-done", "pr-opened", "failed", "timeout", "no-changes"];
+// Every status scripts/run-agent.sh can write, plus scripts/autofix.sh's "autofix" (FAC-8).
+const STATUSES = ["agent-done", "pr-opened", "failed", "timeout", "no-changes", "autofix"];
+// Workflows whose runs upload run-log-fac-<n> artifacts.
+export const INGESTED_WORKFLOWS = ["nightly.yml", "autofix.yml"];
 
 export function selectRuns(runs: NightlyRun[], now: Date): NightlyRun[] {
   const since = now.getTime() - WINDOW_HOURS * 3_600_000;
@@ -103,9 +105,11 @@ function jsonLines<T>(out: string): T[] {
 export async function collectEntries(repo: string, now: Date): Promise<{ entries: LogEntry[]; failed: IngestResult["skipped"] }> {
   const since = new Date(now.getTime() - WINDOW_HOURS * 3_600_000).toISOString();
   const runs = selectRuns(
-    jsonLines<NightlyRun>(
-      gh(["api", "--paginate", `repos/${repo}/actions/workflows/nightly.yml/runs?per_page=100&created=>=${since}`,
-        "--jq", ".workflow_runs[] | {id, runStartedAt: .run_started_at}"]),
+    INGESTED_WORKFLOWS.flatMap((wf) =>
+      jsonLines<NightlyRun>(
+        gh(["api", "--paginate", `repos/${repo}/actions/workflows/${wf}/runs?per_page=100&created=>=${since}`,
+          "--jq", ".workflow_runs[] | {id, runStartedAt: .run_started_at}"]),
+      ),
     ),
     now,
   );

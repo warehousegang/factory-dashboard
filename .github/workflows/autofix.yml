@@ -1,0 +1,204 @@
+name: Autofix
+
+# Up to 2 agent fix rounds on a red fac-* PR from this repo (never a fork, draft or needs-human PR),
+# then needs-human (FAC-8). Same trust split as nightly.yml: plan (GITHUB_TOKEN, scripts from main)
+# gathers the failing log and the review bot's must-fix findings; agent (ANTHROPIC_API_KEY only) runs
+# scripts/autofix.sh on the PR head and uploads a patch; publish (fresh runner, App token) checks the
+# patch against the contract and protected paths, then pushes it. Decisions: scripts/autofix.ts.
+
+on:
+  workflow_run:
+    workflows: [CI, Review]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: autofix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'fac-') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read, pull-requests: write, issues: write }
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      round: ${{ steps.plan.outputs.round }}
+      pr: ${{ steps.plan.outputs.pr }}
+      number: ${{ steps.plan.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"; in="$RUNNER_TEMP/inputs"; mkdir -p "$in"
+          pr=$(gh pr list -R "$R" --head "$BRANCH" --state open --json \
+            number,url,headRefName,headRefOid,isDraft,labels,body,headRepository,headRepositoryOwner --jq '.[0] // empty')
+          if [ -z "$pr" ]; then echo "action=skip" >>"$GITHUB_OUTPUT"; echo "no open PR for $BRANCH"; exit 0; fi
+          n=$(jq -r .number <<<"$pr")
+          started=$(gh api --paginate "repos/$R/issues/$n/comments" --jq '[.[] | select(.user.login == "github-actions[bot]")
+            | .body | capture("^\\[agent\\] autofix round [12] started on (?<sha>[0-9a-f]{40})").sha]' | jq -s add)
+          jq -n --argjson pr "$pr" --argjson started "$started" --arg sha "$HEAD_SHA" --arg c "$CONCLUSION" '{
+            pr: {headRef: $pr.headRefName, headRepo: ($pr.headRepositoryOwner.login + "/" + $pr.headRepository.name),
+                 headSha: $pr.headRefOid, isDraft: $pr.isDraft, labels: [$pr.labels[].name]},
+            run: {conclusion: $c, headSha: $sha}, startedShas: $started}' \
+            | npx tsx scripts/autofix.ts plan >"$RUNNER_TEMP/plan.json"
+          jq . "$RUNNER_TEMP/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          action=$(jq -r .action "$RUNNER_TEMP/plan.json"); round=$(jq -r '.round // ""' "$RUNNER_TEMP/plan.json")
+          { echo "action=$action"; echo "round=$round"; echo "pr=$n"; echo "number=$(cut -d- -f2 <<<"$BRANCH")"; } >>"$GITHUB_OUTPUT"
+          [ "$action" = round ] || exit 0
+          gh run view "$RUN_ID" -R "$R" --log-failed | npx tsx scripts/autofix.ts trim >"$in/log.txt" || true
+          gh api --paginate "repos/$R/pulls/$n/comments" | jq -s add | npx tsx scripts/autofix.ts findings >"$in/findings.txt"
+          jq -r .body <<<"$pr" >"$in/contract.md"
+          jq -n --arg t "FAC-$(cut -d- -f2 <<<"$BRANCH")" --arg u "$(jq -r .url <<<"$pr")" --argjson r "$round" \
+            '{ticket: $t, pr: $u, round: $r}' >"$in/meta.json"
+          gh api "repos/$R/issues/$n/labels" -f "labels[]=autofix-$round" --silent
+          gh api "repos/$R/issues/$n/comments" -f body="[agent] autofix round $round started on $HEAD_SHA" --silent
+      - if: steps.plan.outputs.action == 'round'
+        uses: actions/upload-artifact@v4
+        with: { name: autofix-inputs, path: "${{ runner.temp }}/inputs", retention-days: 7 }
+      - name: Stop after 2 rounds
+        if: steps.plan.outputs.action == 'stop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ steps.plan.outputs.pr }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$N/labels" -f "labels[]=needs-human" --silent
+          gh api "repos/$GITHUB_REPOSITORY/issues/$N/comments" -f body="[agent] stopped after 2 autofix rounds" --silent
+      - name: Tell Linear
+        if: steps.plan.outputs.action == 'stop'
+        env:
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          TICKET: FAC-${{ steps.plan.outputs.number }}
+        run: |
+          (umask 077; printf 'Authorization: %s\n' "$LINEAR_API_KEY" >"$RUNNER_TEMP/auth")
+          jq -nc --arg id "$TICKET" '{variables: {id: $id, b: "[agent] stopped after 2 autofix rounds"},
+            query: "mutation($id: String!, $b: String!) { commentCreate(input: {issueId: $id, body: $b}) { success } }"}' \
+            | curl -sS https://api.linear.app/graphql -H @"$RUNNER_TEMP/auth" -H 'Content-Type: application/json' --data @- \
+            | jq -e '.data.commentCreate.success' >/dev/null || { echo "::error::Linear comment failed"; exit 1; }
+
+  agent:
+    name: agent
+    needs: plan
+    if: needs.plan.outputs.action == 'round'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: read }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: factory, POSTGRES_PASSWORD: factory, POSTGRES_DB: factory }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U factory" --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgres://factory:factory@localhost:5432/factory
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, path: trusted, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", path: work, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: trusted
+      - run: npm ci && npm run db:migrate
+        working-directory: work
+      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - uses: actions/download-artifact@v4
+        with: { name: autofix-inputs, path: "${{ runner.temp }}/inputs" }
+      - name: Run agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKDIR: ${{ github.workspace }}/work
+          INPUT_DIR: ${{ runner.temp }}/inputs
+          OUT_DIR: ${{ runner.temp }}/out
+        run: mkdir -p "$OUT_DIR" && trusted/scripts/autofix.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: autofix-out, path: "${{ runner.temp }}/out/*", retention-days: 7, if-no-files-found: ignore }
+
+  publish:
+    name: publish
+    needs: [plan, agent]
+    if: always() && needs.plan.outputs.action == 'round'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4 # main, for the trusted script only
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: autofix-out, path: "${{ runner.temp }}/out" }
+      - uses: actions/upload-artifact@v4 # picked up by Ingest
+        with:
+          name: run-log-fac-${{ needs.plan.outputs.number }}
+          path: ${{ runner.temp }}/out/run-log.json
+          retention-days: 30
+          if-no-files-found: ignore
+      - uses: actions/create-github-app-token@v2
+        id: app
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - name: Check the patch, push it, refresh Evidence
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ needs.plan.outputs.pr }}
+          ROUND: ${{ needs.plan.outputs.round }}
+          NUMBER: ${{ needs.plan.outputs.number }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"; out="$RUNNER_TEMP/out"; body="$RUNNER_TEMP/body.md"
+          gh pr view "$N" -R "$R" --json body --jq .body >"$body"
+          reason=""
+          if [ -s "$out/stop.md" ]; then reason="the agent stopped: $(head -c 1000 "$out/stop.md" | tr -d '`@' | tr '\n' ' ')"
+          elif [ ! -s "$out/changes.patch" ]; then reason="the agent made no changes"
+          else
+            check=$(BODY_FILE="$body" npx tsx scripts/autofix.ts check <"$out/changes.patch")
+            jq -e .ok <<<"$check" >/dev/null || reason="patch dropped: $(jq -r '.reasons | join("; ")' <<<"$check")"
+          fi
+          if [ -n "$reason" ]; then
+            gh api "repos/$R/issues/$N/labels" -f "labels[]=needs-human" --silent
+            gh api "repos/$R/issues/$N/comments" -f body="[agent] autofix round $ROUND: $reason" --silent
+            exit 0
+          fi
+          touch "$out/evidence.md"
+          EVIDENCE_FILE="$out/evidence.md" npx tsx scripts/autofix.ts evidence <"$body" >"$RUNNER_TEMP/new-body.md"
+          g() { git -c core.hooksPath=/dev/null -c credential.helper= \
+            -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' "$@"; }
+          g clone -q --depth 1 --branch "$BRANCH" "https://github.com/$R.git" "$RUNNER_TEMP/repo"
+          cd "$RUNNER_TEMP/repo"
+          [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "branch moved since the failed run; not pushing"; exit 0; }
+          g apply --index "$out/changes.patch"
+          g -c user.name=factory-agent -c user.email=factory-agent@users.noreply.github.com \
+            commit -qm "FAC-$NUMBER: autofix round $ROUND"
+          g push -q origin "$BRANCH"
+          [ ! -s "$out/evidence.md" ] || gh api -X PATCH "repos/$R/pulls/$N" -F body=@"$RUNNER_TEMP/new-body.md" --silent
+          echo "pushed autofix round $ROUND to $BRANCH" | tee -a "$GITHUB_STEP_SUMMARY"

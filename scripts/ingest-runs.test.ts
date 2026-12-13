@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createDb } from "@/db/client";
 import { runs } from "@/db/schema";
 import {
+  INGESTED_WORKFLOWS,
   type Artifact,
   type LogEntry,
   type NightlyRun,
@@ -177,5 +178,18 @@ describe("formatSummary", () => {
     expect(md).toContain("| skipped (invalid) | 1 |");
     expect(md).toContain("run-log-fac-23 (run 7)");
     expect(md).toContain("ticket: expected FAC-<n>");
+  });
+});
+
+describe("FAC-8. autofix run logs", () => {
+  it("9. an autofix run log (status autofix) is ingested like a nightly one", async () => {
+    const result = await ingestLogs(db, [entry(log({ status: "autofix" }))]);
+    expect(result).toEqual({ inserted: 1, updated: 0, skipped: [] });
+    const [row] = await db.select().from(runs);
+    expect(row).toMatchObject({ ticket: "FAC-22", status: "autofix", prNumber: 9 });
+  });
+
+  it("10. ingest reads run logs from both the Nightly and the Autofix workflows", () => {
+    expect(INGESTED_WORKFLOWS).toEqual(["nightly.yml", "autofix.yml"]);
   });
 });
