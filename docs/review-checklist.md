@@ -69,9 +69,9 @@ otherwise.
    `gh pr view --json files`.
 6. **protected path** — If the PR changes a protected path, tag it
    `needs-human`, never `must-fix`. Humans own these files; such PRs are
-   reviewed and merged by hand. Protected: `.github/`, `CLAUDE.md` and
-   `AGENTS.md` (anywhere, any case), anything under `scripts/`, `drizzle/`
-   or `src/db/`, `docs/review-checklist.md`, `src/lib/runs.ts`,
+   reviewed and merged by hand. Protected: `CLAUDE.md` and `AGENTS.md`
+   (anywhere, any case); anything under `.github/`, `scripts/`, `drizzle/`
+   or `src/db/`; `docs/review-checklist.md`, `src/lib/runs.ts`,
    `package.json`, `package-lock.json`, `vitest.config.ts`,
    `playwright.config.ts`, `eslint.config.mjs`, `tsconfig.json`,
    `next.config.ts` and `vercel.json`. A rename into or out of one of these
