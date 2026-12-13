@@ -29,12 +29,33 @@ export type PrInfo = {
 // disable: make sure auto-merge is off. skip: not an agent PR from this repo; touch nothing.
 export type Decision = { action: "enable" | "disable" | "skip"; needsHuman: boolean; reasons: string[] };
 
+// The source of truth for protected paths (FAC-41). docs/review-checklist.md item 6 and
+// rule 4 in CLAUDE.md / AGENTS.md list the same paths.
 const PROTECTED_NAMES = new Set(["claude.md", "agents.md"]);
+// scripts/ runs in Actions with secrets; drizzle/ is applied to the production database;
+// src/db/ and src/lib/runs.ts are imported by the ingest, migrate and seed scripts.
+const PROTECTED_DIRS = [".github/", "scripts/", "drizzle/", "src/db/"];
+const PROTECTED_FILES = new Set([
+  "docs/review-checklist.md",
+  "src/lib/runs.ts",
+  "package.json",
+  "package-lock.json",
+  "vitest.config.ts",
+  "playwright.config.ts",
+  "eslint.config.mjs",
+  "tsconfig.json",
+  "next.config.ts",
+  "vercel.json",
+]);
 const TEST_FILE = [/(^|\/)[^/]*\.(test|spec)\.[^/]+$/, /^e2e\//];
 
 export function isProtected(path: string): boolean {
   const name = path.split("/").pop() ?? "";
-  return path.startsWith(".github/") || PROTECTED_NAMES.has(name.toLowerCase());
+  return (
+    PROTECTED_DIRS.some((dir) => path.startsWith(dir)) ||
+    PROTECTED_FILES.has(path) ||
+    PROTECTED_NAMES.has(name.toLowerCase())
+  );
 }
 
 function isTest(path: string): boolean {

@@ -67,8 +67,14 @@ otherwise.
 5. **size** — A PR may change at most 400 code lines (additions + deletions). Tests (`*.test.*`, `*.spec.*`, `e2e/**`), `package-lock.json` and generated migration snapshots (`drizzle/meta/**`) are not counted. `scripts/pr-size.ts` computes the number. Split work that is bigger.
    The reviewer applies the same rule to the per-file `additions` and `deletions` from
    `gh pr view --json files`.
-6. **protected path** — If the PR changes anything under `.github/`, or
-   `CLAUDE.md`, or `AGENTS.md`, tag it `needs-human`, never `must-fix`.
-   Humans own these files; such PRs are reviewed and merged by hand.
+6. **protected path** — If the PR changes a protected path, tag it
+   `needs-human`, never `must-fix`. Humans own these files; such PRs are
+   reviewed and merged by hand. Protected: `CLAUDE.md` and `AGENTS.md`
+   (anywhere, any case); anything under `.github/`, `scripts/`, `drizzle/`
+   or `src/db/`; `docs/review-checklist.md`, `src/lib/runs.ts`,
+   `package.json`, `package-lock.json`, `vitest.config.ts`,
+   `playwright.config.ts`, `eslint.config.mjs`, `tsconfig.json`,
+   `next.config.ts` and `vercel.json`. A rename into or out of one of these
+   counts. `scripts/protected-paths.ts` is the source of truth for this list.
 7. **correctness** — The code does what the contract says, with no obvious
    bug (wrong logic, wrong sort order, off-by-one, unhandled error).

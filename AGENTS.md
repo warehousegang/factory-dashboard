@@ -31,7 +31,11 @@ Full check before a PR: `npm run lint && npm run typecheck && npm test && npm ru
 1. Keep PRs small: one ticket per PR.
 2. A PR may change at most 400 code lines (additions + deletions). Tests (`*.test.*`, `*.spec.*`, `e2e/**`), `package-lock.json` and generated migration snapshots (`drizzle/meta/**`) are not counted. `scripts/pr-size.ts` computes the number. Split work that is bigger.
 3. Never edit a test's expected value to make it pass. If a test looks wrong, stop and ask a human.
-4. Never touch `.github/`, `CLAUDE.md` or `AGENTS.md`. Humans own them.
+4. Never touch the protected paths. Humans own them, and a PR that changes one always waits for a human merge:
+   `CLAUDE.md` and `AGENTS.md` (anywhere, any case); anything under `.github/`, `scripts/`, `drizzle/` or `src/db/`;
+   `docs/review-checklist.md`, `src/lib/runs.ts`, `package.json`, `package-lock.json`, `vitest.config.ts`,
+   `playwright.config.ts`, `eslint.config.mjs`, `tsconfig.json`, `next.config.ts` and `vercel.json`.
+   `scripts/protected-paths.ts` is the source of truth for this list.
 5. Only change files inside the ticket's allowed paths.
 6. No secrets in code. Config comes from environment variables. See `.env.example`.
 7. Write the failing test first, then the code.
