@@ -20,6 +20,21 @@ test("first row is the newest run and PR links to the repo", async ({ page }) =>
   for (const h of hrefs) expect(h).toMatch(/^https:\/\/github\.com\/warehousegang\/factory-dashboard\/pull\/\d+$/);
 });
 
+test("clicking the failed chip shows only failed runs", async ({ page }) => {
+  await page.goto("/runs");
+  await page.getByTestId("status-filter").getByRole("link", { name: /^failed/ }).click();
+  await expect(page).toHaveURL(/status=failed/);
+  const rows = page.getByTestId("run-row");
+  expect(await rows.count()).toBeGreaterThan(0);
+  for (const cell of await rows.locator("td:nth-child(3)").all()) await expect(cell).toHaveText("failed");
+});
+
+test("ticket cell links to the run detail page", async ({ page }) => {
+  await page.goto("/runs");
+  const link = page.getByTestId("run-row").first().getByRole("cell").first().getByRole("link");
+  await expect(link).toHaveAttribute("href", /^\/runs\/\d+$/);
+});
+
 test("huge page numbers show the last page, not a 500", async ({ page }) => {
   const res = await page.goto("/runs?page=1e20");
   expect(res?.status()).toBe(200);
