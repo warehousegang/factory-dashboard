@@ -44,17 +44,18 @@ const HEADER = /^diff --git a\/(\S+) b\/(\S+)$/;
 export function parsePatch(patch: string): ChangedFile[] {
   const files: ChangedFile[] = [];
   let f: ChangedFile | undefined;
+  let hunk = false; // +/- lines count only inside a hunk, so content like "-- x" can't pass as a header
   for (const line of patch.split("\n")) {
     const head = line.match(HEADER);
     if (head) {
-      f = { path: head[2], status: "modified", additions: 0, deletions: 0 };
+      [f, hunk] = [{ path: head[2], status: "modified", additions: 0, deletions: 0 }, false];
       if (head[1] !== head[2]) Object.assign(f, { previousPath: head[1], status: "renamed" });
       files.push(f);
     } else if (!f) continue;
-    else if (line.startsWith("new file mode")) f.status = "added";
-    else if (line.startsWith("deleted file mode")) f.status = "removed";
-    else if (/^\+(?!\+\+ )/.test(line)) f.additions += 1;
-    else if (/^-(?!-- )/.test(line)) f.deletions += 1;
+    else if (line.startsWith("@@")) hunk = true;
+    else if (!hunk) f.status = line.startsWith("new file mode") ? "added" : line.startsWith("deleted file mode") ? "removed" : f.status;
+    else if (line[0] === "+") f.additions += 1;
+    else if (line[0] === "-") f.deletions += 1;
   }
   return files;
 }

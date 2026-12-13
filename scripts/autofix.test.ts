@@ -164,6 +164,12 @@ describe("parsePatch / checkPatch", () => {
     expect(checkPatch(p, body("`src/`"))).toEqual({ ok: false, reasons: ["protected: src/a.test.ts"] });
   });
 
+  it("C4b. a removed test line whose text starts with '-- ' (or an added one with '++ ') still counts", () => {
+    const p = "diff --git a/src/a.test.ts b/src/a.test.ts\n--- a/src/a.test.ts\n+++ b/src/a.test.ts\n@@ -1,2 +1,1 @@\n--- expected: 1\n+++ x\n";
+    expect(parsePatch(p)).toEqual([{ path: "src/a.test.ts", status: "modified", additions: 1, deletions: 1 }]);
+    expect(checkPatch(p, "- **Allowed paths:** `src/`")).toEqual({ ok: false, reasons: ["protected: src/a.test.ts"] });
+  });
+
   it("C5. no Allowed paths line: nothing is allowed", () => {
     expect(checkPatch(PATCH, "no contract").ok).toBe(false);
   });
