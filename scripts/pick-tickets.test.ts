@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type Issue, fetchIssues, pickTickets, run } from "./pick-tickets";
+import { type Issue, allowedPaths, fetchIssues, pickTickets, run } from "./pick-tickets";
 
 let seq = 0;
 function issue(over: Partial<Issue> = {}): Issue {
@@ -113,6 +113,67 @@ describe("pickTickets", () => {
     expect(p.prBody).toContain("## Task contract");
     expect(p.prBody).toContain("`src/feature-");
     expect(p.prBody).toContain("1. Works.");
+  });
+});
+
+describe("FAC-34. allowedPaths adds co-located unit tests", () => {
+  const paths = (line: string) => allowedPaths(`**Allowed paths:** ${line}\n\n**Acceptance**\n\n1. x.`);
+
+  it("A1. a .ts file under src/ also allows its .test.ts; the word 'tests' and e2e paths are kept as they are", () => {
+    expect(paths("`src/lib/queries/runs.ts`, tests and `e2e/runs.spec.ts`")).toEqual([
+      "src/lib/queries/runs.ts",
+      "e2e/runs.spec.ts",
+      "src/lib/queries/runs.test.ts",
+    ]);
+  });
+
+  it("A2. a folder (with or without /**) also allows every .test.ts inside it", () => {
+    expect(paths("`src/components/x/**`, `scripts/tools/`")).toEqual([
+      "src/components/x",
+      "scripts/tools",
+      "src/components/x/**/*.test.ts",
+      "scripts/tools/**/*.test.ts",
+    ]);
+  });
+
+  it("A3. 'tests and `e2e/a.spec.ts`' yields the e2e path plus the co-located patterns; 'tests' alone yields nothing", () => {
+    expect(paths("tests and `e2e/a.spec.ts`")).toEqual(["e2e/a.spec.ts"]);
+    expect(paths("`src/lib/a.ts`, tests and `e2e/a.spec.ts`")).toEqual([
+      "src/lib/a.ts",
+      "e2e/a.spec.ts",
+      "src/lib/a.test.ts",
+    ]);
+    expect(paths("tests")).toEqual([]);
+  });
+
+  it("A4. adds nothing for .tsx files, non-code files, folders outside src/ and scripts/, or test files", () => {
+    expect(
+      paths("`src/app/page.tsx`, `public/diagrams`, `README.md`, `e2e/x.spec.ts`, `src/lib/a.test.ts`, `src/app/styles.css`"),
+    ).toEqual(["src/app/page.tsx", "public/diagrams", "README.md", "e2e/x.spec.ts", "src/lib/a.test.ts", "src/app/styles.css"]);
+  });
+
+  it("A5. the PR body's Allowed paths line lists the added test patterns", () => {
+    const d = "**Allowed paths:** `src/lib/queries/runs.ts`, tests and `e2e/runs.spec.ts`\n\n**Acceptance**\n\n1. x.";
+    const [p] = pickTickets([issue({ description: d })], 3);
+    expect(p.prBody).toContain(
+      "- **Allowed paths:** `src/lib/queries/runs.ts`, `e2e/runs.spec.ts`, `src/lib/queries/runs.test.ts`",
+    );
+  });
+});
+
+describe("FAC-34. contract", () => {
+  it("A6. copies the ticket's Test command unchanged", () => {
+    const cmd = "`npm test -- scripts --coverage.enabled=false`";
+    const d = `**Allowed paths:** \`src/z.ts\`\n\n**Acceptance**\n\n1. x.\n\n**Test command:** ${cmd}`;
+    const [p] = pickTickets([issue({ description: d })], 3);
+    expect(p.prBody).toContain(`- **Test command:** ${cmd}\n`);
+  });
+
+  it("A7. the Evidence section is a marker the publish step fills from the agent's EVIDENCE.md, not a fixed line", () => {
+    const [p] = pickTickets([issue()], 3);
+    expect(p.prBody).toContain("- **Evidence:**");
+    expect(p.prBody).toContain("<!-- agent-evidence -->");
+    expect(p.prBody).not.toContain("CI on this PR and the run-log artifact of the nightly run.");
   });
 });
 

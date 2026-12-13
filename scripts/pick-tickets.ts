@@ -23,9 +23,23 @@ const PICKABLE_STATES = ["Todo", "Backlog"];
 const NEVER_PICK = ["scenario-4", "needs-human"];
 const CLOSED = ["completed", "canceled", "duplicate"];
 
+// Co-located unit tests for a path under src/ or scripts/ (the only places Vitest runs):
+// `a.ts` -> `a.test.ts`, a folder -> `folder/**/*.test.ts`. Nothing for .tsx, e2e, other files or tests.
+function colocatedTests(path: string): string[] {
+  if (!/^(src|scripts)\//.test(path) || /\.(test|spec)\.ts$/.test(path)) return [];
+  if (path.endsWith(".ts")) return [path.replace(/\.ts$/, ".test.ts")];
+  if (/\.[^/]+$/.test(path)) return [];
+  return [`${path}/**/*.test.ts`];
+}
+
+// Backticked paths, plus the unit tests next to each. Ticket wording like "tests and `e2e/x.spec.ts`"
+// therefore allows the tests without listing them.
 export function allowedPaths(description: string): string[] {
   const line = description.match(/\*\*Allowed paths:\*\*(.*)/)?.[1] ?? "";
-  return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1].split("*")[0].replace(/^\.\//, "").replace(/\/$/, ""));
+  const paths = [...line.matchAll(/`([^`]+)`/g)].map((m) =>
+    m[1].split("*")[0].replace(/^\.\//, "").replace(/\/$/, ""),
+  );
+  return [...new Set([...paths, ...paths.flatMap(colocatedTests)])];
 }
 
 function overlaps(a: string[], b: string[]): boolean {
@@ -51,7 +65,10 @@ function prBody(i: Issue): string {
     `- **Allowed paths:** ${allowedPaths(i.description).map((p) => `\`${p}\``).join(", ")}`,
     `- **Acceptance:**\n\n${acceptance(i.description)}\n`,
     `- **Test command:** ${testCommand}`,
-    "- **Evidence:** CI on this PR and the run-log artifact of the nightly run.",
+    // run-agent.sh publish replaces the marker with the agent's EVIDENCE.md.
+    "- **Evidence:**",
+    "",
+    "<!-- agent-evidence -->",
     "",
     "Opened by the nightly agent. 🤖",
   ].join("\n");

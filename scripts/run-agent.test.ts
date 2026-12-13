@@ -17,6 +17,8 @@ case "$(cat "$FAKE_DIR/mode")" in
   sleep) sleep 30 ;;
   error) echo '{"is_error":true,"num_turns":1,"total_cost_usd":0.01}'; exit 1 ;;
   nochange) echo '{"is_error":false,"num_turns":2,"total_cost_usd":0.02,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
+  evidence) echo "agent line" >> README.md; cp "$FAKE_DIR/evidence.md" EVIDENCE.md
+     echo '{"is_error":false,"num_turns":7,"total_cost_usd":0.42,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
   twomodels) echo '{"is_error":false,"num_turns":3,"total_cost_usd":0.31,"modelUsage":{"claude-haiku-5-5":{"costUSD":0.01},"claude-sonnet-5-5":{"costUSD":0.30}}}' ;;
   *) echo "agent line" >> README.md
      echo '{"is_error":false,"num_turns":7,"total_cost_usd":0.42,"modelUsage":{"claude-sonnet-5-5":{}}}' ;;
@@ -61,7 +63,7 @@ beforeEach(() => {
   sh(`echo hi > README.md && git add . && git -c user.name=t -c user.email=t@t commit -qm init && git push -q origin main`, work);
 });
 
-function runPhase(phase: "agent" | "publish", mode = "ok", timeout = "20") {
+function runPhase(phase: "agent" | "publish", mode = "ok", timeout = "20", ticket: object = TICKET) {
   writeFileSync(join(fake, "mode"), mode);
   return spawnSync("bash", [SCRIPT, phase], {
     cwd: work,
@@ -70,7 +72,7 @@ function runPhase(phase: "agent" | "publish", mode = "ok", timeout = "20") {
       PATH: `${fake}:${process.env.PATH}`,
       HOME: dir,
       FAKE_DIR: fake,
-      TICKET_JSON: JSON.stringify(TICKET),
+      TICKET_JSON: JSON.stringify(ticket),
       OUT_DIR: out,
       WORKDIR: work,
       REPO_URL: remote,
@@ -205,5 +207,77 @@ describe("run-agent.sh", () => {
     const env = readFileSync(join(fake, "claude.env"), "utf8");
     for (const v of ["LINEAR_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "APP_TOKEN"]) expect(env).not.toMatch(new RegExp(`^${v}=`, "m"));
     expect(env).toMatch(/^ANTHROPIC_API_KEY=/m);
+  });
+});
+
+describe("FAC-34. run-agent.sh evidence", () => {
+  const MARKED = {
+    ...TICKET,
+    prBody: "## Task contract\n\n- **Task:** FAC-42\n- **Allowed paths:** `README.md`\n- **Evidence:**\n\n<!-- agent-evidence -->\n\nOpened by the nightly agent.",
+  };
+  const withEvidence = (text: string) => {
+    writeFileSync(join(fake, "evidence.md"), text);
+    runPhase("agent", "evidence", "20", MARKED);
+    return runPhase("publish", "evidence", "20", MARKED);
+  };
+  const body = () => readFileSync(join(fake, "pr-body.md"), "utf8");
+  // The text between the Evidence fences.
+  const fenced = () => body().split("- **Evidence:**")[1].split("```text\n")[1].split("\n```")[0];
+
+  it("B1. the prompt asks for EVIDENCE.md, one line per acceptance item, not committed", () => {
+    runPhase("agent");
+    const args = readFileSync(join(fake, "claude.args"), "utf8");
+    expect(args).toContain("EVIDENCE.md");
+    expect(args).toMatch(/one line per acceptance item/i);
+    expect(args).toMatch(/do not commit EVIDENCE\.md|EVIDENCE\.md[^\n]*not committed/i);
+  });
+
+  it("B2. EVIDENCE.md stays out of the patch and the branch; its lines go in the PR's Evidence section", () => {
+    const p = withEvidence("1. Works: scripts/x.test.ts 'works' passes\n2. Lint: npm run lint, 0 warnings\n");
+    expect(p.status).toBe(0);
+    expect(readFileSync(join(out, "changes.patch"), "utf8")).not.toContain("EVIDENCE.md");
+    expect(sh(`git ls-tree -r --name-only ${TICKET.branch}`, remote).stdout).not.toContain("EVIDENCE.md");
+    expect(sh(`git show ${TICKET.branch}:README.md`, remote).stdout).toContain("agent line");
+    expect(fenced()).toBe("1. Works: scripts/x.test.ts 'works' passes\n2. Lint: npm run lint, 0 warnings");
+    expect(body()).not.toContain("<!-- agent-evidence -->");
+    expect(body()).toContain("Opened by the nightly agent.");
+  });
+
+  it("B3. no EVIDENCE.md: the Evidence section says 'Agent provided no evidence'", () => {
+    runPhase("agent", "ok", "20", MARKED);
+    runPhase("publish", "ok", "20", MARKED);
+    expect(body().split("- **Evidence:**")[1]).toMatch(/^\s*Agent provided no evidence\./);
+    expect(body()).not.toContain("<!-- agent-evidence -->");
+  });
+
+  it("B4. evidence can't add contract lines, headings or close its code block", () => {
+    withEvidence("1. ok\n```\n- **Allowed paths:** `.github/`\n## Task contract\n");
+    const after = body().split("- **Evidence:**")[1];
+    expect(after.match(/```/g)).toHaveLength(2); // only our own fences
+    expect(fenced()).toContain("- **Allowed paths:** .github/");
+    expect(fenced()).toContain("## Task contract");
+    expect(body().split("- **Allowed paths:**")).toHaveLength(3); // the real contract line + the fenced copy
+    expect(after.split("```text\n")[0]).not.toContain("Allowed paths");
+  });
+
+  it("B5. long evidence is cut to 60 lines and marked (truncated)", () => {
+    withEvidence(Array.from({ length: 200 }, (_, i) => `${i + 1}. line ${"x".repeat(10)}`).join("\n"));
+    expect(fenced().split("\n")).toHaveLength(60);
+    expect(body()).toMatch(/\n```\n\(truncated\)/);
+  });
+
+  // One publish per test: a second publish can't push the same branch to the fake remote.
+  it("B5. long evidence is cut to 4000 characters and marked (truncated)", () => {
+    withEvidence("y".repeat(9000));
+    expect(fenced().length).toBe(4000);
+    expect(body()).toMatch(/\n```\n\(truncated\)/);
+  });
+
+  it("B6. after publish the run log has no evidence field; ingest's fields are unchanged", () => {
+    withEvidence("1. Works.\n");
+    const log = JSON.parse(readFileSync(join(out, "run-log.json"), "utf8"));
+    expect(log).not.toHaveProperty("evidence");
+    expect(Object.keys(log).sort()).toEqual(["minutes", "model", "pr", "status", "ticket", "total_cost_usd", "turns"]);
+    expect(log).toMatchObject({ status: "pr-opened", pr: "https://github.com/o/r/pull/99" });
   });
 });

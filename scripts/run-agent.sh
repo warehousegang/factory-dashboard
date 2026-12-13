@@ -33,6 +33,9 @@ run_agent() {
 Follow CLAUDE.md. Change only files inside the ticket's allowed paths. Write the failing test first,
 then the code. Run npm run lint, npm run typecheck and npm test before you finish.
 Do not commit, push or open a PR: leave your changes in the working tree.
+Before you finish, write EVIDENCE.md in the repo root: one line per acceptance item, with the concrete
+proof for it (test name, command output summary, or file:line). Do not commit EVIDENCE.md; it goes into
+the PR description, not the code.
 
 Ticket:
 $(ticket description)"
@@ -59,7 +62,13 @@ $(ticket description)"
       minutes: (($secs / 60 * 10 | round) / 10), total_cost_usd: ($r.total_cost_usd // null),
       model: (($r.modelUsage // {} | to_entries | max_by(.value.costUSD // 0) | .key) // $model)}' >"$LOG"
   : >"$OUT_DIR/changes.patch"
-  [ "$status" = agent-done ] && scrubbed bash -c 'git add -A && git diff --cached --binary' >"$OUT_DIR/changes.patch"
+  if [ "$status" = agent-done ]; then
+    scrubbed bash -c "git add -A -- . ':(exclude)EVIDENCE.md' && git diff --cached --binary" >"$OUT_DIR/changes.patch"
+    # Carried to publish in the run log (the only file besides the patch that reaches it). A regular file only:
+    # never follow a symlink the agent made.
+    local ev="$WORKDIR/EVIDENCE.md"
+    if [ -f "$ev" ] && [ ! -L "$ev" ]; then log_set --rawfile ev <(head -c 65536 "$ev") '.evidence = $ev'; fi
+  fi
   echo "agent finished: $status"
 }
 
@@ -98,8 +107,27 @@ in_review() {
     || { echo "Linear: moving to In Review failed" >&2; return 1; }
 }
 
+# The PR body with the agent's evidence in place of the marker. Agent text goes in a fenced block with
+# backticks removed, so it can't close the block or add contract lines; capped at 60 lines, 4000 characters.
+pr_body() {
+  jq -rn --arg body "$(ticket prBody)" --arg ev "$1" '
+    ($ev | gsub("[`\r]"; "") | sub("\\s+$"; "")) as $e
+    | if $e == "" then "Agent provided no evidence."
+      else ($e | split("\n")) as $lines
+        | ($lines[:60] | join("\n")) as $kept
+        | "```text\n" + $kept[:4000] + "\n```"
+          + (if ($lines | length) > 60 or ($kept | length) > 4000 then "\n(truncated)" else "" end)
+      end
+    | . as $block
+    | if ($body | contains("<!-- agent-evidence -->")) then $body | split("<!-- agent-evidence -->") | join($block)
+      else $body + "\n\n- **Evidence:**\n\n" + $block end'
+}
+
 publish() {
   [ -f "$LOG" ] || { echo "no run log: the agent job did not finish" >&2; return 1; }
+  local evidence
+  evidence=$(jq -r '.evidence // ""' "$LOG")
+  log_set 'del(.evidence)' # the run log is kept 30 days and ingested; evidence belongs only in the PR
   if [ "$(jq -r .status "$LOG")" != agent-done ]; then
     echo "nothing to publish: $(jq -r .status "$LOG")"; needs_human; return
   fi
@@ -120,7 +148,7 @@ publish() {
   g -c user.name=factory-agent -c user.email=factory-agent@users.noreply.github.com \
     commit -qm "$(ticket identifier): $(ticket title)"
   g push -q origin "$branch"
-  ticket prBody >"$tmp/body.md"
+  pr_body "$evidence" >"$tmp/body.md"
   pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$branch" \
     --title "$(ticket identifier): $(ticket title)" --body-file "$tmp/body.md" | tail -1)
   log_set --arg pr "$pr" '.pr = $pr | .status = "pr-opened"'
