@@ -8,6 +8,8 @@
 - Postgres 16 with Drizzle ORM (`postgres` driver); migrations in `drizzle/`
 - Vitest (unit + integration, 70% coverage gate), Playwright (e2e smoke)
 - Deploy: Vercel. Local dev uses Postgres in Docker (`docker-compose.yml`).
+- Autofix: when the review blocks an agent PR, `.github/workflows/autofix.yml` sends its must-fix findings back
+  to an agent on the same branch, up to 2 rounds, then labels the PR and ticket `needs-human`.
 
 ## Commands
 
