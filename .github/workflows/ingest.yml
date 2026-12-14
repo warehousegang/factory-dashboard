@@ -8,6 +8,7 @@ name: Ingest
 on:
   schedule:
     - cron: "37 12 * * *" # about 7:37 a.m. America/Detroit (EST); 8:37 a.m. during EDT; off the hour, which GitHub skips less often
+    - cron: "51 13 * * *" # backup (FAC-78): about 8:51 a.m. EST; upserts by (ticket, started_at), so a second run adds no duplicates
   workflow_dispatch:
 
 permissions:

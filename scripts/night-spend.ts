@@ -61,11 +61,16 @@ export function capFrom(value: string | undefined): number {
   return cap;
 }
 
+// Tonight's spend, shared by the waves job (decide) and the pre-pick gate (gate).
+function spendOf(logs: NightInput["logs"]): { spend: number; prsOpened: number } {
+  const prsOpened = logs.filter((l) => l.status === "pr-opened").length;
+  const reviews = prsOpened + logs.filter((l) => l.status === "fix-pushed").length;
+  const raw = logs.reduce((sum, l) => sum + (l.total_cost_usd ?? 0), 0) + reviews * REVIEW_ESTIMATE_USD;
+  return { spend: Math.round(raw * 100) / 100, prsOpened };
+}
+
 export function decide(i: NightInput): Decision {
-  const prsOpened = i.logs.filter((l) => l.status === "pr-opened").length;
-  const reviews = prsOpened + i.logs.filter((l) => l.status === "fix-pushed").length;
-  const raw = i.logs.reduce((sum, l) => sum + (l.total_cost_usd ?? 0), 0) + reviews * REVIEW_ESTIMATE_USD;
-  const spend = Math.round(raw * 100) / 100;
+  const { spend, prsOpened } = spendOf(i.logs);
   const h = local(i.now).h;
   const stop = (reason: string): Decision => ({ dispatch: false, reason, spend, prsOpened });
   if (h >= 6 && h < 18) return stop("stop: after 6 a.m.");
@@ -85,6 +90,20 @@ export function summary(d: Decision, capUsd: number): string {
     `| Decision | ${d.reason} |`,
     "",
   ].join("\n");
+}
+
+// FAC-78: run before pick in every Nightly run (scheduled, backup or manual). Checks only the cap, at
+// any time of day, so a backup run can't start agents once tonight's spend is at or over it.
+export type Gate = { start: boolean; reason: string; spend: number };
+
+export function gate(i: Pick<NightInput, "logs" | "capUsd">): Gate {
+  const { spend } = spendOf(i.logs);
+  if (spend >= i.capUsd) return { start: false, reason: "stop: cap reached", spend };
+  return { start: true, reason: "may start: under cap", spend };
+}
+
+export function gateSummary(g: Gate, capUsd: number): string {
+  return ["## Spend check before pick", "", "| | |", "| --- | --- |", `| Spend so far | $${g.spend.toFixed(2)} of $${capUsd.toFixed(2)} |`, `| Decision | ${g.reason} |`, ""].join("\n");
 }
 
 /* v8 ignore start -- talks to GitHub and Linear; covered by the workflow's manual run */
@@ -118,6 +137,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     }
   }
   const logs = [...runLogs(dir), ...(env("LOCAL_LOGS") ? runLogs(env("LOCAL_LOGS")) : [])];
+  if (process.argv.includes("--gate")) {
+    const g = gate({ logs, capUsd });
+    if (env("GITHUB_OUTPUT")) appendFileSync(env("GITHUB_OUTPUT"), `start=${g.start}\n`);
+    if (env("GITHUB_STEP_SUMMARY")) appendFileSync(env("GITHUB_STEP_SUMMARY"), gateSummary(g, capUsd));
+    console.log(gateSummary(g, capUsd));
+    process.exit(0);
+  }
   const remaining = pickTickets(await fetchIssues(env("LINEAR_API_KEY")), 100).length;
   const d = decide({ logs, now, capUsd, remaining });
   if (env("GITHUB_OUTPUT")) appendFileSync(env("GITHUB_OUTPUT"), `dispatch=${d.dispatch}\n`);

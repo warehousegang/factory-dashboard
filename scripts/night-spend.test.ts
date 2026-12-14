@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type NightInput, capFrom, decide, listRuns, nightStart, sinceNightStart, summary } from "./night-spend";
+import { type NightInput, capFrom, decide, gate, gateSummary, listRuns, nightStart, sinceNightStart, summary } from "./night-spend";
 
 // 2 a.m. EST on Dec 13 2026 (07:00 UTC): inside the night.
 const NIGHT = new Date("2026-12-13T07:00:00Z");
@@ -114,5 +114,43 @@ describe("listRuns", () => {
     const ok = () => '{"id":1,"createdAt":"2026-12-13T06:23:00Z"}\n{"id":2,"createdAt":"2026-12-13T07:00:00Z"}\n';
     expect(listRuns("nightly.yml", ok)).toEqual([{ id: 1, createdAt: "2026-12-13T06:23:00Z" }, { id: 2, createdAt: "2026-12-13T07:00:00Z" }]);
     expect(() => listRuns("nightly.yml", () => { throw new Error("gh: Server Error (HTTP 502)"); })).toThrow(/502/);
+  });
+});
+
+// FAC-78: every Nightly run, scheduled (main or backup) or manual, checks tonight's spend before pick.
+describe("gate (FAC-78)", () => {
+  it("G1. $9.99 spent tonight with a $10 cap: may start", () => {
+    expect(gate(input({ logs: [{ total_cost_usd: 9.99, status: "failed" }] }))).toEqual({ start: true, reason: "may start: under cap", spend: 9.99 });
+  });
+
+  it("G2. $10.00 spent tonight with a $10 cap: 'stop: cap reached'", () => {
+    expect(gate(input({ logs: [{ total_cost_usd: 10, status: "failed" }] }))).toEqual({ start: false, reason: "stop: cap reached", spend: 10 });
+  });
+
+  it("G3. no run logs tonight: may start, spend $0", () => {
+    expect(gate(input({ logs: [] }))).toEqual({ start: true, reason: "may start: under cap", spend: 0 });
+  });
+
+  it("G4. spend over the cap ($10.40): no start", () => {
+    expect(gate(input({ logs: [{ total_cost_usd: 10.4, status: "timeout" }] }))).toMatchObject({ start: false, reason: "stop: cap reached" });
+  });
+
+  it("G5. counts $0.50 per review like the waves job: $9.50 agent + 1 PR opened = $10.00 stops", () => {
+    const logs = [{ total_cost_usd: 9.5, status: "pr-opened" }];
+    expect(gate(input({ logs }))).toEqual({ start: false, reason: "stop: cap reached", spend: 10 });
+    expect(gate(input({ logs })).spend).toBe(decide(input({ logs })).spend);
+  });
+
+  it("G6. ignores the time of day: a manual run at noon is cap-checked, not refused for 'after 6 a.m.'", () => {
+    const noon = input({ now: new Date("2026-12-14T17:00:00Z"), logs: [{ total_cost_usd: 2, status: "failed" }] }); // 12:00 EST
+    expect(decide(noon).reason).toBe("stop: after 6 a.m.");
+    expect(gate(noon)).toMatchObject({ start: true, reason: "may start: under cap" });
+  });
+
+  it("G7. the job summary shows spend, cap and the decision", () => {
+    const stop = gateSummary(gate(input({ logs: [{ total_cost_usd: 10.4, status: "failed" }] })), 10);
+    expect(stop).toContain("| Spend so far | $10.40 of $10.00 |");
+    expect(stop).toContain("| Decision | stop: cap reached |");
+    expect(gateSummary(gate(input({ logs: [] })), 10)).toContain("| Decision | may start: under cap |");
   });
 });

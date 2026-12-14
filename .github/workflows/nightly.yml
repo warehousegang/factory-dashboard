@@ -6,7 +6,13 @@ name: Nightly
 
 on:
   schedule:
-    - cron: "23 6 * * *" # about 1:23 a.m. America/Detroit (EST); 2:23 a.m. during EDT; off the hour, which GitHub skips less often
+    # GitHub doesn't guarantee scheduled runs (none fired Dec 13 or 14), so two backup times follow (FAC-78).
+    # A backup run is safe: the pick job's spend check starts no agents once tonight's cap is reached,
+    # pick finds nothing to do once the queue is empty, and the concurrency group below queues it
+    # behind any run still going. All off the hour, which GitHub skips less often.
+    - cron: "23 6 * * *" # about 1:23 a.m. America/Detroit (EST); 2:23 a.m. during EDT
+    - cron: "47 7 * * *" # about 2:47 a.m. EST; 3:47 a.m. EDT
+    - cron: "53 8 * * *" # about 3:53 a.m. EST; 4:53 a.m. EDT
   workflow_dispatch:
 
 permissions:
@@ -21,8 +27,9 @@ jobs:
     name: pick
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions: { contents: read, actions: read } # actions: read to download tonight's run logs
     outputs:
-      count: ${{ steps.pick.outputs.count }}
+      count: ${{ steps.pick.outputs.count || '0' }} # '0' when the spend check stopped the run
       matrix: ${{ steps.pick.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
@@ -30,12 +37,20 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      # FAC-78: every run, scheduled or manual, checks tonight's spend first (same calculation as next).
+      # A GitHub error fails this step, so pick and the agents never start on an unknown spend.
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHT_CAP_USD: ${{ vars.NIGHT_CAP_USD }}
+        run: npx tsx scripts/night-spend.ts --gate
       - id: pick
+        if: steps.gate.outputs.start == 'true'
         env:
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           N: 6
         run: npx tsx scripts/pick-tickets.ts
-      - if: steps.pick.outputs.count == '0'
+      - if: steps.gate.outputs.start == 'true' && steps.pick.outputs.count == '0'
         run: echo "nothing to do" >> "$GITHUB_STEP_SUMMARY"
 
   build:
