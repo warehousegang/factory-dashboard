@@ -24,6 +24,17 @@ test("header does not overflow at 375px", async ({ page }) => {
   await expect(page.getByRole("link", { name: "How it works" })).toBeVisible();
 });
 
+test("header nav has Trends and Failures in order, with aria-current on the current page", async ({ page }) => {
+  await page.goto("/trends");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link")).toHaveText(["Runs", "Trends", "Failures", "Changelog", "Live", "How it works", "GitHub"]);
+  await expect(nav.getByRole("link", { name: "Trends" })).toHaveAttribute("href", "/trends");
+  await expect(nav.getByRole("link", { name: "Failures" })).toHaveAttribute("href", "/failures");
+  await expect(nav.getByRole("link", { name: "Trends" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Failures" })).not.toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Runs" })).not.toHaveAttribute("aria-current", "page");
+});
+
 test("theme: body is navy and header has a gradient line", async ({ page }) => {
   await page.goto("/");
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
