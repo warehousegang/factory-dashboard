@@ -2,6 +2,7 @@ import { desc, isNotNull } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { type Run, runs } from "@/db/schema";
 import { fetchPrTitles } from "../github-public";
+import { type OutcomeLabel, outcomeLabel } from "../outcome";
 import { REPO_URL } from "./latest-run";
 
 export type ChangelogCard = {
@@ -13,6 +14,7 @@ export type ChangelogCard = {
   model: string;
   minutes: number;
   cost: string;
+  outcome: OutcomeLabel;
 };
 export type ChangelogNight = { night: string; cards: ChangelogCard[] };
 export type Changelog = { nights: ChangelogNight[]; runCount: number; totalCostUsd: number };
@@ -56,6 +58,7 @@ export function buildChangelog(rows: Run[], titles: Map<number, string>): Change
       model: r.model,
       minutes: r.minutes,
       cost: Number(r.costUsd).toFixed(2),
+      outcome: outcomeLabel(r),
     });
   }
   return { nights, runCount: withPr.length, totalCostUsd: total };

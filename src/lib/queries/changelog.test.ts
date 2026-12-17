@@ -84,6 +84,30 @@ describe("buildChangelog", () => {
   });
 });
 
+describe("buildChangelog outcome", () => {
+  const withMerged = (ticket: string, iso: string, pr: number, merged: boolean | null) => ({
+    ...mk(ticket, iso, pr),
+    merged,
+  });
+  const rows = [
+    withMerged("FAC-1", "2026-12-03T06:00:00Z", 10, true),
+    withMerged("FAC-2", "2026-12-03T05:00:00Z", 11, false),
+    withMerged("FAC-3", "2026-12-03T04:00:00Z", 12, null),
+  ];
+
+  it("fills outcome from merged: true / false / null", () => {
+    const c = buildChangelog(rows, new Map());
+    expect(c.nights[0].cards.map((x) => x.outcome)).toEqual(["merged", "not merged", "unknown"]);
+  });
+
+  it("a null merged still gives a card, and a false merged still counts its cost", () => {
+    const c = buildChangelog(rows, new Map());
+    expect(c.nights[0].cards).toHaveLength(3);
+    expect(c.runCount).toBe(3);
+    expect(c.totalCostUsd).toBeCloseTo(4.5, 5);
+  });
+});
+
 describe("summaryLine", () => {
   it("formats runs, nights and total", () => {
     expect(summaryLine({ nights: [], runCount: 3, totalCostUsd: 5 }, 2)).toBe("3 runs across 2 nights, $5.00 total.");
