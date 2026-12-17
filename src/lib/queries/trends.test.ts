@@ -114,7 +114,7 @@ describe("getTrends night grouping", () => {
     await add("2026-12-13T02:00:00Z", { status: "failed", pr: 8, cost: "0.5000" });
     await add("2026-12-13T03:00:00Z", { status: "timeout", pr: null, cost: "1.0000" });
     const [t] = await getTrends(db);
-    expect(t).toEqual({ night: "2026-12-12", runs: 4, prs: 2, cost: 5, successRate: 50 });
+    expect(t).toEqual({ night: "2026-12-12", runs: 4, prs: 2, cost: 5, successRate: 50, merged: 0, costPerMerged: null });
   });
 
   it("returns only the last 30 nights that had runs, oldest first", async () => {
