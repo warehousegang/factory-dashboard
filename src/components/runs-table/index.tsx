@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { RunsPage, StatusCount } from "@/lib/queries/runs";
+import { outcomeLabel } from "@/lib/outcome";
 import { formatFinishedAt, prUrl } from "@/lib/queries/runs";
 
 function href(page: number, status: string | null): string {
@@ -51,6 +52,7 @@ export function RunsTable({ data, counts }: { data: RunsPage; counts: StatusCoun
             <th>Ticket</th>
             <th>PR</th>
             <th>Status</th>
+            <th>Outcome</th>
             <th>Turns</th>
             <th>Minutes</th>
             <th>Cost (USD)</th>
@@ -68,6 +70,7 @@ export function RunsTable({ data, counts }: { data: RunsPage; counts: StatusCoun
                 </td>
                 <td>{url ? <a href={url}>#{r.prNumber}</a> : "—"}</td>
                 <td>{r.status}</td>
+                <td data-testid="run-outcome">{outcomeLabel(r)}</td>
                 <td>{r.turns}</td>
                 <td>{r.minutes}</td>
                 <td>${Number(r.costUsd).toFixed(2)}</td>
