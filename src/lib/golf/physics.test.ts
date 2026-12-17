@@ -49,6 +49,15 @@ describe("simulateShot", () => {
     expect(r.end.x).toBeLessThan(300 - BALL_R);
   });
 
+  it("a full-power shot cannot tunnel through a close interior wall", () => {
+    const hole = makeHole({
+      walls: [{ a: { x: 100, y: 0 }, b: { x: 100, y: 200 } }],
+    });
+    const r = simulateShot(hole, { x: 50, y: 100 }, { angle: 0, power: 1 });
+    expect(Math.max(...r.path.map((p) => p.x))).toBeLessThanOrEqual(100 - BALL_R + 1e-6);
+    expect(r.end.x).toBeLessThan(100 - BALL_R);
+  });
+
   it("a slow ball rolling over the cup is sunk", () => {
     const hole = makeHole({ cup: { x: 110, y: 100 } });
     const r = simulateShot(hole, hole.tee, { angle: 0, power: 0.2 });

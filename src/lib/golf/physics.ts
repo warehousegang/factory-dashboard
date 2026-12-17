@@ -75,12 +75,16 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
     vel.x *= k;
     vel.y *= k;
 
-    pos.x += vel.x * DT;
-    pos.y += vel.y * DT;
-    for (const wall of walls) collide(pos, vel, wall);
-    // Hard guarantee: never outside the course.
-    pos.x = Math.max(BALL_R, Math.min(hole.width - BALL_R, pos.x));
-    pos.y = Math.max(BALL_R, Math.min(hole.height - BALL_R, pos.y));
+    // Sub-move so the ball never travels more than BALL_R / 2 between wall checks.
+    const n = Math.max(1, Math.ceil((Math.hypot(vel.x, vel.y) * DT) / (BALL_R / 2)));
+    for (let i = 0; i < n; i++) {
+      pos.x += (vel.x * DT) / n;
+      pos.y += (vel.y * DT) / n;
+      for (const wall of walls) collide(pos, vel, wall);
+      // Hard guarantee: never outside the course.
+      pos.x = Math.max(BALL_R, Math.min(hole.width - BALL_R, pos.x));
+      pos.y = Math.max(BALL_R, Math.min(hole.height - BALL_R, pos.y));
+    }
     steps++;
 
     const nearCup = Math.hypot(pos.x - hole.cup.x, pos.y - hole.cup.y) < CUP_R;
