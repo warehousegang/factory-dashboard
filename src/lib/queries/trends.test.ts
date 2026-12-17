@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createDb } from "@/db/client";
 import { runs } from "@/db/schema";
-import { getTrends, nightsSummary, successRate } from "./trends";
+import { costPerMerged, getTrends, nightsSummary, successRate } from "./trends";
 
 const { db, close } = createDb(process.env.DATABASE_URL!);
 
@@ -13,7 +13,7 @@ afterAll(async () => {
 });
 
 let n = 0;
-async function add(iso: string, o: { status?: string; pr?: number | null; cost?: string } = {}) {
+async function add(iso: string, o: { status?: string; pr?: number | null; cost?: string; merged?: boolean | null } = {}) {
   n += 1;
   await db.insert(runs).values({
     ticket: `FAC-${n}`,
@@ -22,6 +22,7 @@ async function add(iso: string, o: { status?: string; pr?: number | null; cost?:
     turns: 1,
     minutes: 1,
     costUsd: o.cost ?? "1.0000",
+    merged: o.merged ?? null,
     model: "m",
     startedAt: new Date(iso),
     finishedAt: null,
@@ -35,6 +36,40 @@ describe("successRate", () => {
   });
   it("is a percent", () => {
     expect(successRate(1, 4)).toBe(25);
+  });
+});
+
+describe("costPerMerged", () => {
+  it("is null when nothing merged, never Infinity or NaN", () => {
+    expect(costPerMerged(5, 0)).toBeNull();
+    expect(costPerMerged(0, 0)).toBeNull();
+  });
+  it("divides cost by merged PRs", () => {
+    expect(costPerMerged(6, 3)).toBe(2);
+  });
+});
+
+describe("getTrends merged", () => {
+  it("counts distinct merged PRs and divides the night cost by them", async () => {
+    await add("2026-12-12T23:00:00Z", { pr: 7, merged: true, cost: "1.0000" });
+    await add("2026-12-13T01:00:00Z", { pr: 7, merged: true, cost: "1.0000" });
+    await add("2026-12-13T02:00:00Z", { pr: 8, merged: true, cost: "2.0000" });
+    await add("2026-12-13T03:00:00Z", { pr: 9, merged: false, cost: "2.0000" });
+    const [t] = await getTrends(db);
+    expect(t.merged).toBe(2);
+    expect(t.costPerMerged).toBe(3);
+  });
+  it("has null costPerMerged for a night with runs but none merged", async () => {
+    await add("2026-12-12T23:00:00Z", { pr: 7, merged: false });
+    const [t] = await getTrends(db);
+    expect(t.merged).toBe(0);
+    expect(t.costPerMerged).toBeNull();
+  });
+  it("does not count runs with merged null", async () => {
+    await add("2026-12-12T23:00:00Z", { pr: 7, merged: null });
+    const [t] = await getTrends(db);
+    expect(t.merged).toBe(0);
+    expect(t.costPerMerged).toBeNull();
   });
 });
 
@@ -79,7 +114,7 @@ describe("getTrends night grouping", () => {
     await add("2026-12-13T02:00:00Z", { status: "failed", pr: 8, cost: "0.5000" });
     await add("2026-12-13T03:00:00Z", { status: "timeout", pr: null, cost: "1.0000" });
     const [t] = await getTrends(db);
-    expect(t).toEqual({ night: "2026-12-12", runs: 4, prs: 2, cost: 5, successRate: 50 });
+    expect(t).toEqual({ night: "2026-12-12", runs: 4, prs: 2, cost: 5, successRate: 50, merged: 0, costPerMerged: null });
   });
 
   it("returns only the last 30 nights that had runs, oldest first", async () => {
