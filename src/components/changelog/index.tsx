@@ -20,6 +20,7 @@ export function ChangelogView({ changelog }: { changelog: Changelog }) {
                 <div>
                   {c.status} · {c.model} · {c.minutes} min · ${c.cost}
                 </div>
+                <div data-testid="changelog-outcome">{c.outcome}</div>
               </li>
             ))}
           </ul>
