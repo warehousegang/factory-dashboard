@@ -9,7 +9,17 @@ import styles from "./golf.module.css";
 const PATH_HZ = 120;
 const DROP_MS = 220;
 const PULL_PX = 120; // drag distance (hole units) for full power
+const MIN_PULL = 8; // a shorter pull is a tap, not a shot
 
+/** Slingshot aim: pull back from where you pressed and the ball goes the other way.
+ * Returns null for a pull shorter than MIN_PULL, so a tap never takes a shot. */
+export function pullToShot(start: Vec, current: Vec): { angle: number; power: number } | null {
+  const dx = start.x - current.x;
+  const dy = start.y - current.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < MIN_PULL) return null;
+  return { angle: (Math.atan2(dy, dx) * 180) / Math.PI, power: Math.min(1, dist / PULL_PX) };
+}
 
 type Anim = { pos: Vec; scale: number };
 
@@ -21,6 +31,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const animRef = useRef<Anim | null>(null);
   const rafRef = useRef(0);
   const dragRef = useRef(false);
+  const pulledRef = useRef(false);
   const startRef = useRef<Vec>({ x: 0, y: 0 });
   const hole = course[state.holeIndex];
 
@@ -57,7 +68,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     ctx.beginPath();
     ctx.arc(h.cup.x, h.cup.y, CUP_R, 0, Math.PI * 2);
     ctx.fill();
-    const pole = Math.min(44, h.cup.y - RAIL * 2 - 2);
+    const pole = Math.max(16, Math.min(44, h.cup.y - RAIL * 2 - 2));
     ctx.strokeStyle = "#f8f9fa";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -99,7 +110,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
-    if (!anim && s.phase === "aiming" && dragRef.current) {
+    if (!anim && s.phase === "aiming" && dragRef.current && pulledRef.current) {
       // Aim line in the shot direction, coloured by power.
       const len = 30 + s.power * 110;
       const rad = (s.angle * Math.PI) / 180;
@@ -115,13 +126,15 @@ export function GolfGame({ course }: { course: Hole[] }) {
     if (!anim && s.phase === "aiming" && s.stroke === 0 && !dragRef.current) {
       // First-shot hint next to the ball.
       ctx.fillStyle = "rgba(0,0,0,0.55)";
-      roundRect(ctx, W / 2 - 120, pos.y - 74, 240, 40, 8);
+      // Above the ball when there is room, otherwise below it.
+      const top = pos.y - 74 >= RAIL * 2 ? pos.y - 74 : pos.y + 20;
+      roundRect(ctx, W / 2 - 120, top, 240, 40, 8);
       ctx.fill();
       ctx.fillStyle = "#fff";
       ctx.font = "600 14px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Press, pull back like a slingshot,", W / 2, pos.y - 57);
-      ctx.fillText("then let go", W / 2, pos.y - 40);
+      ctx.fillText("Press, pull back like a slingshot,", W / 2, top + 17);
+      ctx.fillText("then let go", W / 2, top + 34);
       ctx.textAlign = "start";
     }
     if (scale > 0) {
@@ -179,17 +192,11 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: ((e.clientX - r.left) * hole.width) / r.width, y: ((e.clientY - r.top) * hole.height) / r.height };
   };
-  // Slingshot: pull back from where you pressed; the ball goes the opposite way.
   const aimFrom = (p: Vec) => {
-    const b = startRef.current;
-    const dx = b.x - p.x;
-    const dy = b.y - p.y;
-    if (Math.hypot(dx, dy) < 4) return;
-    dispatch({
-      type: "aim",
-      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
-      power: Math.hypot(dx, dy) / PULL_PX,
-    });
+    const shot = pullToShot(startRef.current, p);
+    pulledRef.current = shot !== null;
+    if (shot) dispatch({ type: "aim", ...shot });
+    else draw();
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -197,6 +204,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     if (s.rolling || s.phase !== "aiming") return;
     startRef.current = toHole(e);
     dragRef.current = true;
+    pulledRef.current = false;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     canvasRef.current?.focus();
     draw();
@@ -207,8 +215,10 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const onPointerUp = () => {
     if (!dragRef.current) return;
     dragRef.current = false;
-    if (stateRef.current.power > 0.05) shoot();
+    // Only a real pull shoots; a tap or a pull let back to the start does nothing.
+    if (pulledRef.current) shoot();
     else draw();
+    pulledRef.current = false;
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const s = stateRef.current;
