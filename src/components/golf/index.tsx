@@ -96,18 +96,20 @@ export function GolfGame({ course }: { course: Hole[] }) {
       ctx.lineWidth = w / 3;
       ctx.stroke();
     };
-    rail({ x: 0, y: 0 }, { x: W, y: 0 }, RAIL * 2);
-    rail({ x: W, y: 0 }, { x: W, y: H }, RAIL * 2);
-    rail({ x: W, y: H }, { x: 0, y: H }, RAIL * 2);
-    rail({ x: 0, y: H }, { x: 0, y: 0 }, RAIL * 2);
+    rail({ x: 0, y: 0 }, { x: W, y: 0 }, RAIL);
+    rail({ x: W, y: 0 }, { x: W, y: H }, RAIL);
+    rail({ x: W, y: H }, { x: 0, y: H }, RAIL);
+    rail({ x: 0, y: H }, { x: 0, y: 0 }, RAIL);
     for (const w of h.walls) rail(w.a, w.b, 10);
     // Hole sign.
     ctx.fillStyle = "rgba(0,0,0,0.45)";
-    roundRect(ctx, 16, 16, 128, 28, 6);
+    // Top-left, unless the cup and flag sit there; then top-right.
+    const signX = h.cup.x < 16 + 128 + 30 && h.cup.y < 16 + 28 + 60 ? W - 16 - 128 : 16;
+    roundRect(ctx, signX, 16, 128, 28, 6);
     ctx.fill();
     ctx.fillStyle = "#fff";
     ctx.font = "600 13px ui-monospace, monospace";
-    ctx.fillText(`HOLE ${h.number} · PAR ${h.par}`, 26, 35);
+    ctx.fillText(`HOLE ${h.number} · PAR ${h.par}`, signX + 10, 35);
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
@@ -257,6 +259,13 @@ export function GolfGame({ course }: { course: Hole[] }) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
+        onFocus={() => {
+          // Focus from Tab (not from a press on the green): show the aim line right away.
+          if (!dragRef.current) {
+            keyAimRef.current = true;
+            draw();
+          }
+        }}
       />
       <p className={styles.howto}>
         <strong>How to play:</strong> press anywhere on the green and pull back like a slingshot. The further you
