@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { Run } from "@/db/schema";
+import { outcomeLabel } from "@/lib/outcome";
 import { formatFinishedAt, prUrl } from "@/lib/queries/runs";
 
+const UNKNOWN = "unknown";
 const panel = {
   background: "var(--panel-from, #0a1330)",
   border: "1px solid var(--accent, #4f86f7)",
@@ -22,6 +24,12 @@ export function RunDetailView({ run, others, prTitle }: { run: Run; others: Run[
     ["Cost (USD)", "cost", `$${Number(run.costUsd).toFixed(2)}`],
     ["Started (America/Detroit)", "started", formatFinishedAt(run.startedAt)],
     ["Finished (America/Detroit)", "finished", formatFinishedAt(run.finishedAt)],
+    ["Outcome", "outcome", outcomeLabel(run)],
+    // Only show a date when the run is known to be merged; never a made-up one.
+    ["Merged at", "merged-at", run.merged === true && run.mergedAt ? formatFinishedAt(run.mergedAt) : UNKNOWN],
+    ["Review", "review", run.reviewConclusion || UNKNOWN],
+    ["Autofix rounds", "autofix", run.autofixRounds == null ? UNKNOWN : String(run.autofixRounds)],
+    ["Lines changed", "lines", run.linesChanged == null ? UNKNOWN : String(run.linesChanged)],
   ];
   return (
     <main>
