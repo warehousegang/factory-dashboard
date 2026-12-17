@@ -5,17 +5,20 @@ const W = 320;
 const H = 140;
 const PAD = { l: 44, r: 8, t: 8, b: 22 };
 
-type ChartDef = { id: string; title: string; unit: string; value: (n: Night) => number; format: (v: number) => string };
+type ChartDef = { id: string; title: string; unit: string; value: (n: Night) => number | null; format: (v: number) => string };
 
 const CHARTS: ChartDef[] = [
   { id: "runs", title: "Runs per night", unit: "Runs", value: (n) => n.runs, format: (v) => String(v) },
   { id: "prs", title: "PRs opened per night", unit: "PRs", value: (n) => n.prs, format: (v) => String(v) },
   { id: "cost", title: "Cost per night (USD)", unit: "Cost (USD)", value: (n) => n.cost, format: (v) => `$${v.toFixed(2)}` },
   { id: "success", title: "Success rate per night", unit: "Success rate", value: (n) => n.successRate, format: (v) => `${v.toFixed(0)}%` },
+  { id: "merged", title: "PRs merged per night", unit: "PRs merged", value: (n) => n.merged, format: (v) => String(v) },
+  { id: "cost-per-merged", title: "Cost per merged PR (USD)", unit: "Cost per merged PR (USD)", value: (n) => n.costPerMerged, format: (v) => `$${v.toFixed(2)}` },
 ];
 
 function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
-  const values = nights.map(def.value);
+  const values = nights.map(def.value).filter((v): v is number => v !== null);
+  const show = (v: number | null) => (v === null ? "n/a" : def.format(v));
   const max = Math.max(...values, 0);
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
@@ -33,10 +36,12 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
           {def.format(max)}
         </text>
         {nights.map((n, i) => {
-          const h = max > 0 ? (def.value(n) / max) * innerH : 0;
+          const v = def.value(n);
+          if (v === null) return null;
+          const h = max > 0 ? (v / max) * innerH : 0;
           return (
             <rect key={n.night} x={PAD.l + i * slot + (slot - barW) / 2} y={PAD.t + innerH - h} width={barW} height={h} fill="var(--accent, #4f86f7)">
-              <title>{`${n.night}: ${def.format(def.value(n))}`}</title>
+              <title>{`${n.night}: ${show(v)}`}</title>
             </rect>
           );
         })}
@@ -61,7 +66,7 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
             {nights.map((n) => (
               <tr key={n.night}>
                 <td>{n.night}</td>
-                <td>{def.format(def.value(n))}</td>
+                <td>{show(def.value(n))}</td>
               </tr>
             ))}
           </tbody>

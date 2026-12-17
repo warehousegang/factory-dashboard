@@ -6,10 +6,14 @@ const TZ = "America/Detroit";
 export const NIGHTS = 30;
 const SUCCESS_STATUSES = ["succeeded", "agent-done"];
 
-export type Night = { night: string; runs: number; prs: number; cost: number; successRate: number };
+export type Night = { night: string; runs: number; prs: number; cost: number; successRate: number; merged: number; costPerMerged: number | null };
 
 export function successRate(ok: number, total: number): number {
   return total === 0 ? 0 : (ok / total) * 100;
+}
+
+export function costPerMerged(cost: number, merged: number): number | null {
+  return merged === 0 ? null : cost / merged;
 }
 
 export function nightsSummary(t: { nights: number; runs: number; prs: number; cost: number }): string {
@@ -28,6 +32,7 @@ export async function getTrends(db: Db): Promise<Night[]> {
       runs: sql<number>`count(*)::int`,
       prs: sql<number>`count(distinct ${runs.prNumber})::int`,
       cost: sql<string>`coalesce(sum(${runs.costUsd}), 0)::text`,
+      merged: sql<number>`(count(distinct ${runs.prNumber}) filter (where ${runs.merged} = true))::int`,
       ok: sql<number>`(count(*) filter (where ${runs.status} in (${ok})))::int`,
     })
     .from(runs)
@@ -35,11 +40,16 @@ export async function getTrends(db: Db): Promise<Night[]> {
     .groupBy(sql`1`)
     .orderBy(sql`1 desc`)
     .limit(NIGHTS);
-  return rows.reverse().map((r) => ({
-    night: r.night,
-    runs: r.runs,
-    prs: r.prs,
-    cost: Number(r.cost),
-    successRate: successRate(r.ok, r.runs),
-  }));
+  return rows.reverse().map((r) => {
+    const cost = Number(r.cost);
+    return {
+      night: r.night,
+      runs: r.runs,
+      prs: r.prs,
+      cost,
+      successRate: successRate(r.ok, r.runs),
+      merged: r.merged,
+      costPerMerged: costPerMerged(cost, r.merged),
+    };
+  });
 }
