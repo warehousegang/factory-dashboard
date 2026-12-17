@@ -1,0 +1,43 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  width: 100%;
+}
+
+.canvas {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 360 / 600;
+  touch-action: none;
+  border: 1px solid var(--border, #1e3360);
+  border-radius: 12px;
+  cursor: crosshair;
+}
+
+.canvas:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 3px;
+}
+
+.status {
+  margin: 0;
+  color: var(--text, #e8ecf5);
+  font-size: var(--text-base, 1rem);
+}
+
+.button {
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--accent, #4f86f7);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text, #e8ecf5);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 2px;
+}

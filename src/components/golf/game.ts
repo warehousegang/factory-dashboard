@@ -1,0 +1,88 @@
+import type { Hole, ShotResult, Vec } from "@/lib/golf/types";
+
+export const MAX_STROKES = 10;
+
+export type Phase = "aiming" | "holed" | "pickedup" | "finished";
+export type GameState = {
+  course: Hole[];
+  holeIndex: number;
+  stroke: number;
+  ball: Vec;
+  angle: number;
+  power: number;
+  rolling: boolean;
+  phase: Phase;
+  /** True when the hole ended because the ball dropped (not picked up). */
+  sunk: boolean;
+  /** Strokes per finished hole. */
+  scores: number[];
+};
+export type Action =
+  | { type: "aim"; angle: number; power: number }
+  | { type: "shoot"; result: ShotResult }
+  | { type: "settle" }
+  | { type: "next" }
+  | { type: "restart" };
+
+export function initialState(course: Hole[], holeIndex = 0, scores: number[] = []): GameState {
+  return {
+    course,
+    holeIndex,
+    stroke: 0,
+    ball: { ...course[holeIndex].tee },
+    angle: 270,
+    power: 0.5,
+    rolling: false,
+    phase: "aiming",
+    sunk: false,
+    scores,
+  };
+}
+
+export function scoreName(strokes: number, par: number): string {
+  if (strokes === 1) return "Hole in one!";
+  const d = strokes - par;
+  if (d === -1) return "Birdie";
+  if (d === 0) return "Par";
+  if (d === 1) return "Bogey";
+  if (d === 2) return "Double bogey";
+  return d < 0 ? `${d}` : `+${d}`;
+}
+
+export function reduce(s: GameState, a: Action): GameState {
+  switch (a.type) {
+    case "aim":
+      if (s.rolling || s.phase !== "aiming") return s;
+      return { ...s, angle: ((a.angle % 360) + 360) % 360, power: Math.min(1, Math.max(0, a.power)) };
+    case "shoot": {
+      if (s.rolling || s.phase !== "aiming") return s;
+      const stroke = s.stroke + 1;
+      const sunk = a.result.sunk;
+      const ended = sunk || stroke >= MAX_STROKES;
+      const last = s.holeIndex === s.course.length - 1;
+      const phase: Phase = !ended ? "aiming" : last ? "finished" : sunk ? "holed" : "pickedup";
+      const scores = ended ? [...s.scores, stroke] : s.scores;
+      return { ...s, stroke, ball: { ...a.result.end }, rolling: true, phase, sunk, scores };
+    }
+    case "settle":
+      return s.rolling ? { ...s, rolling: false } : s;
+    case "next":
+      if (s.rolling || (s.phase !== "holed" && s.phase !== "pickedup")) return s;
+      return initialState(s.course, s.holeIndex + 1, s.scores);
+    case "restart":
+      return initialState(s.course);
+  }
+}
+
+export function statusText(s: GameState): string {
+  const hole = s.course[s.holeIndex];
+  const line = `Hole ${hole.number} · Par ${hole.par} · Stroke ${s.stroke}`;
+  if (s.rolling || s.phase === "aiming") return line;
+  const result = s.sunk
+    ? `Holed in ${s.stroke}. ${scoreName(s.stroke, hole.par)}`
+    : `Picked up after ${s.stroke} strokes.`;
+  if (s.phase !== "finished") return result;
+  const total = s.scores.reduce((x, y) => x + y, 0);
+  const par = s.course.reduce((x, h) => x + h.par, 0);
+  return `${result} Course complete: ${total} strokes, par ${par}.`;
+}
