@@ -32,6 +32,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const rafRef = useRef(0);
   const dragRef = useRef(false);
   const pulledRef = useRef(false);
+  const keyAimRef = useRef(false); // aiming with the keyboard: always show the aim line
   const startRef = useRef<Vec>({ x: 0, y: 0 });
   const hole = course[state.holeIndex];
 
@@ -110,7 +111,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
-    if (!anim && s.phase === "aiming" && dragRef.current && pulledRef.current) {
+    if (!anim && s.phase === "aiming" && ((dragRef.current && pulledRef.current) || (!dragRef.current && keyAimRef.current))) {
       // Aim line in the shot direction, coloured by power.
       const len = 30 + s.power * 110;
       const rad = (s.angle * Math.PI) / 180;
@@ -203,6 +204,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const s = stateRef.current;
     if (s.rolling || s.phase !== "aiming") return;
     startRef.current = toHole(e);
+    keyAimRef.current = false;
     dragRef.current = true;
     pulledRef.current = false;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -234,6 +236,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
       shoot();
     } else if (keys[e.key]) {
       e.preventDefault();
+      keyAimRef.current = true;
       const [da, dp] = keys[e.key];
       dispatch({ type: "aim", angle: s.angle + da, power: Math.round((s.power + dp) * 100) / 100 });
     }
