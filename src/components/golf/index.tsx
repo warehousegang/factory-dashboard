@@ -9,7 +9,17 @@ import styles from "./golf.module.css";
 const PATH_HZ = 120;
 const DROP_MS = 220;
 const PULL_PX = 120; // drag distance (hole units) for full power
-const GRAB_PX = 44;
+const MIN_PULL = 8; // a shorter pull is a tap, not a shot
+
+/** Slingshot aim: pull back from where you pressed and the ball goes the other way.
+ * Returns null for a pull shorter than MIN_PULL, so a tap never takes a shot. */
+export function pullToShot(start: Vec, current: Vec): { angle: number; power: number } | null {
+  const dx = start.x - current.x;
+  const dy = start.y - current.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < MIN_PULL) return null;
+  return { angle: (Math.atan2(dy, dx) * 180) / Math.PI, power: Math.min(1, dist / PULL_PX) };
+}
 
 type Anim = { pos: Vec; scale: number };
 
@@ -21,6 +31,9 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const animRef = useRef<Anim | null>(null);
   const rafRef = useRef(0);
   const dragRef = useRef(false);
+  const pulledRef = useRef(false);
+  const keyAimRef = useRef(false); // aiming with the keyboard: always show the aim line
+  const startRef = useRef<Vec>({ x: 0, y: 0 });
   const hole = course[state.holeIndex];
 
   const draw = useCallback(() => {
@@ -34,49 +47,105 @@ export function GolfGame({ course }: { course: Hole[] }) {
       canvas.width = h.width * dpr;
       canvas.height = h.height * dpr;
     }
-    const css = getComputedStyle(canvas);
-    const c = (name: string, fb: string) => css.getPropertyValue(name).trim() || fb;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, h.width, h.height);
-    ctx.fillStyle = c("--surface", "#0d1a3a");
-    ctx.fillRect(0, 0, h.width, h.height);
-    ctx.fillStyle = c("--tee", "rgba(255,255,255,0.18)");
-    ctx.beginPath();
-    ctx.arc(h.tee.x, h.tee.y, BALL_R + 5, 0, Math.PI * 2);
+    const W = h.width;
+    const H = h.height;
+    const RAIL = 10;
+    // Fairway: mown grass stripes.
+    for (let y = 0, i = 0; y < H; y += 40, i++) {
+      ctx.fillStyle = i % 2 ? "#2f9e44" : "#37b24d";
+      ctx.fillRect(0, y, W, 40);
+    }
+    // Tee mat.
+    ctx.fillStyle = "#1f7a33";
+    roundRect(ctx, h.tee.x - 22, h.tee.y - 14, 44, 28, 6);
     ctx.fill();
-    ctx.fillStyle = c("--bg", "#070b16");
+    // Cup with a white rim, then the flag.
+    ctx.fillStyle = "#f1f3f5";
+    ctx.beginPath();
+    ctx.arc(h.cup.x, h.cup.y, CUP_R + 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#111";
     ctx.beginPath();
     ctx.arc(h.cup.x, h.cup.y, CUP_R, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = c("--accent-2", "#7ef0c8");
+    const pole = Math.max(16, Math.min(44, h.cup.y - RAIL * 2 - 2));
+    ctx.strokeStyle = "#f8f9fa";
     ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(h.cup.x, h.cup.y);
+    ctx.lineTo(h.cup.x, h.cup.y - pole);
     ctx.stroke();
-    ctx.strokeStyle = c("--accent", "#4f86f7");
-    ctx.lineWidth = 4;
+    ctx.fillStyle = "#fa5252";
+    ctx.beginPath();
+    ctx.moveTo(h.cup.x, h.cup.y - pole);
+    ctx.lineTo(h.cup.x + 22, h.cup.y - pole + 7);
+    ctx.lineTo(h.cup.x, h.cup.y - pole + 14);
+    ctx.closePath();
+    ctx.fill();
+    // Wooden rails: the course edge and every inner wall.
     ctx.lineCap = "round";
-    for (const w of h.walls) {
+    const rail = (a: Vec, b: Vec, w: number) => {
+      ctx.strokeStyle = "#6b4423";
+      ctx.lineWidth = w;
       ctx.beginPath();
-      ctx.moveTo(w.a.x, w.a.y);
-      ctx.lineTo(w.b.x, w.b.y);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
       ctx.stroke();
-    }
+      ctx.strokeStyle = "#a0703f";
+      ctx.lineWidth = w / 3;
+      ctx.stroke();
+    };
+    rail({ x: 0, y: 0 }, { x: W, y: 0 }, RAIL);
+    rail({ x: W, y: 0 }, { x: W, y: H }, RAIL);
+    rail({ x: W, y: H }, { x: 0, y: H }, RAIL);
+    rail({ x: 0, y: H }, { x: 0, y: 0 }, RAIL);
+    for (const w of h.walls) rail(w.a, w.b, 10);
+    // Hole sign.
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    // Top-left, unless the cup and flag sit there; then top-right.
+    const signX = h.cup.x < 16 + 128 + 30 && h.cup.y < 16 + 28 + 60 ? W - 16 - 128 : 16;
+    roundRect(ctx, signX, 16, 128, 28, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = "600 13px ui-monospace, monospace";
+    ctx.fillText(`HOLE ${h.number} · PAR ${h.par}`, signX + 10, 35);
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
-    if (!anim && s.phase === "aiming") {
-      const len = 30 + s.power * 90;
+    if (!anim && s.phase === "aiming" && ((dragRef.current && pulledRef.current) || (!dragRef.current && keyAimRef.current))) {
+      // Aim line in the shot direction, coloured by power.
+      const len = 30 + s.power * 110;
       const rad = (s.angle * Math.PI) / 180;
-      ctx.strokeStyle = c("--text", "#e8ecf5");
-      ctx.lineWidth = 2 + s.power * 3;
-      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = s.power < 0.45 ? "#ffffff" : s.power < 0.8 ? "#ffd43b" : "#ff6b6b";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([2, 8]);
       ctx.beginPath();
       ctx.moveTo(pos.x, pos.y);
       ctx.lineTo(pos.x + Math.cos(rad) * len, pos.y + Math.sin(rad) * len);
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (!anim && s.phase === "aiming" && s.stroke === 0 && !dragRef.current) {
+      // First-shot hint next to the ball.
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      // Above the ball when there is room, otherwise below it.
+      const top = pos.y - 74 >= RAIL * 2 ? pos.y - 74 : pos.y + 20;
+      roundRect(ctx, W / 2 - 120, top, 240, 40, 8);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Press, pull back like a slingshot,", W / 2, top + 17);
+      ctx.fillText("then let go", W / 2, top + 34);
+      ctx.textAlign = "start";
+    }
     if (scale > 0) {
-      ctx.fillStyle = c("--text", "#e8ecf5");
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.beginPath();
+      ctx.arc(pos.x + 2, pos.y + 3, BALL_R * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, BALL_R * scale, 0, Math.PI * 2);
       ctx.fill();
@@ -127,25 +196,22 @@ export function GolfGame({ course }: { course: Hole[] }) {
     return { x: ((e.clientX - r.left) * hole.width) / r.width, y: ((e.clientY - r.top) * hole.height) / r.height };
   };
   const aimFrom = (p: Vec) => {
-    const b = stateRef.current.ball;
-    const dx = b.x - p.x;
-    const dy = b.y - p.y;
-    dispatch({
-      type: "aim",
-      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
-      power: Math.hypot(dx, dy) / PULL_PX,
-    });
+    const shot = pullToShot(startRef.current, p);
+    pulledRef.current = shot !== null;
+    if (shot) dispatch({ type: "aim", ...shot });
+    else draw();
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
     if (s.rolling || s.phase !== "aiming") return;
-    const p = toHole(e);
-    if (Math.hypot(p.x - s.ball.x, p.y - s.ball.y) > GRAB_PX) return;
+    startRef.current = toHole(e);
+    keyAimRef.current = false;
     dragRef.current = true;
+    pulledRef.current = false;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     canvasRef.current?.focus();
-    aimFrom(p);
+    draw();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (dragRef.current) aimFrom(toHole(e));
@@ -153,7 +219,10 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const onPointerUp = () => {
     if (!dragRef.current) return;
     dragRef.current = false;
-    if (stateRef.current.power > 0.05) shoot();
+    // Only a real pull shoots; a tap or a pull let back to the start does nothing.
+    if (pulledRef.current) shoot();
+    else draw();
+    pulledRef.current = false;
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const s = stateRef.current;
@@ -169,6 +238,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
       shoot();
     } else if (keys[e.key]) {
       e.preventDefault();
+      keyAimRef.current = true;
       const [da, dp] = keys[e.key];
       dispatch({ type: "aim", angle: s.angle + da, power: Math.round((s.power + dp) * 100) / 100 });
     }
@@ -183,13 +253,24 @@ export function GolfGame({ course }: { course: Hole[] }) {
         width={hole.width}
         height={hole.height}
         tabIndex={0}
-        aria-label={`Mini golf hole ${hole.number}, ${hole.name}. Drag back from the ball to aim, or use arrow keys to aim and space to shoot.`}
+        aria-label={`Mini golf hole ${hole.number}, ${hole.name}. Pull back anywhere on the green to aim, or use arrow keys to aim and space to shoot.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
+        onFocus={() => {
+          // Focus from Tab (not from a press on the green): show the aim line right away.
+          if (!dragRef.current) {
+            keyAimRef.current = true;
+            draw();
+          }
+        }}
       />
+      <p className={styles.howto}>
+        <strong>How to play:</strong> press anywhere on the green and pull back like a slingshot. The further you
+        pull, the harder the shot. Let go to putt. Keyboard: ← → to aim, ↑ ↓ for power, Space to shoot.
+      </p>
       <p className={styles.status} aria-live="polite">
         {statusText(state)}
       </p>
@@ -205,4 +286,14 @@ export function GolfGame({ course }: { course: Hole[] }) {
       )}
     </div>
   );
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }

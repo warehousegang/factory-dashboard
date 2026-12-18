@@ -11,9 +11,9 @@
   max-width: 420px;
   aspect-ratio: 360 / 600;
   touch-action: none;
-  border: 1px solid var(--border, #1e3360);
-  border-radius: 12px;
-  cursor: crosshair;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  cursor: grab;
 }
 
 .canvas:focus-visible {
@@ -40,4 +40,17 @@
 .button:focus-visible {
   outline: 3px solid var(--accent-2, #7ef0c8);
   outline-offset: 2px;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.howto {
+  margin: 0;
+  max-width: 420px;
+  color: var(--muted, #a9b4c8);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
 }
