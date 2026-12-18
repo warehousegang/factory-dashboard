@@ -21,6 +21,18 @@ export function pullToShot(start: Vec, current: Vec): { angle: number; power: nu
   return { angle: (Math.atan2(dy, dx) * 180) / Math.PI, power: Math.min(1, dist / PULL_PX) };
 }
 
+/** The ball's position at fractional path index f, clamped to the path's ends.
+ * Never throws: a negative or too-large f gives the first or last point. */
+export function pathPosition(path: Vec[], f: number): Vec {
+  if (path.length === 0) return { x: 0, y: 0 };
+  if (path.length === 1 || !(f > 0)) return { ...path[0] };
+  const last = path.length - 1;
+  if (f >= last) return { ...path[last] };
+  const i = Math.floor(f);
+  const k = f - i;
+  return { x: path[i].x + (path[i + 1].x - path[i].x) * k, y: path[i].y + (path[i + 1].y - path[i].y) * k };
+}
+
 type Anim = { pos: Vec; scale: number };
 
 export function GolfGame({ course }: { course: Hole[] }) {
@@ -172,13 +184,9 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const t0 = performance.now();
     const travel = ((result.path.length - 1) / PATH_HZ) * 1000;
     const tick = (now: number) => {
-      const t = now - t0;
-      const f = Math.min(t, travel) / 1000 * PATH_HZ;
-      const i = Math.min(Math.floor(f), result.path.length - 2);
-      const a = result.path[i];
-      const b = result.path[i + 1];
-      const k = f - i;
-      const pos = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+      // A frame's timestamp can be a little earlier than t0 (fast displays), so never go below 0.
+      const t = Math.max(0, now - t0);
+      const pos = pathPosition(result.path, (Math.min(t, travel) / 1000) * PATH_HZ);
       const drop = result.sunk ? Math.max(0, t - travel) / DROP_MS : 0;
       if (result.sunk && t >= travel) Object.assign(pos, result.end);
       animRef.current = { pos, scale: 1 - Math.min(1, drop) };
