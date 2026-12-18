@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { simulateShot } from "@/lib/golf/physics";
 import type { Hole, Vec } from "@/lib/golf/types";
 import { drawScene } from "./art";
+import { BANNER_FADE_MS, BANNER_HOLD_MS, bannerFor, createFx, drawBanner, drawTrail } from "./fx";
 import { initialState, reduce, statusText } from "./game";
 import styles from "./golf.module.css";
 
@@ -11,6 +12,9 @@ const PATH_HZ = 120;
 const DROP_MS = 220;
 const PULL_PX = 120; // drag distance (hole units) for full power
 const MIN_PULL = 8; // a shorter pull is a tap, not a shot
+const TRAIL_LEN = 12;
+const BALL_R = 6;
+const STEPS_PER_PATH_POINT = 4; // physics steps between path points
 
 /** Slingshot aim: pull back from where you pressed and the ball goes the other way.
  * Returns null for a pull shorter than MIN_PULL, so a tap never takes a shot. */
@@ -48,6 +52,10 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const pulledRef = useRef(false);
   const keyAimRef = useRef(false); // aiming with the keyboard: always show the aim line
   const startRef = useRef<Vec>({ x: 0, y: 0 });
+  const fxRef = useRef(createFx(126));
+  const trailRef = useRef<Vec[]>([]);
+  const bannerRef = useRef<{ text: string; color: string; start: number } | null>(null);
+  const lastRef = useRef(0);
   const hole = course[state.holeIndex];
 
   const draw = useCallback(() => {
@@ -62,6 +70,14 @@ export function GolfGame({ course }: { course: Hole[] }) {
       canvas.height = h.height * dpr;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const now = performance.now();
+    const fx = fxRef.current;
+    fx.update(Math.min(50, Math.max(0, now - lastRef.current)));
+    lastRef.current = now;
+    const reduced = reducedMotion();
+    const shake = reduced ? { x: 0, y: 0 } : fx.shakeOffset();
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
@@ -75,10 +91,21 @@ export function GolfGame({ course }: { course: Hole[] }) {
         ballScale: scale,
         aim: showAim ? { angle: s.angle, power: s.power } : null,
         hint: aiming && s.stroke === 0 && !dragRef.current,
-        reducedMotion: reducedMotion(),
+        reducedMotion: reduced,
       },
       timeRef.current,
     );
+    if (!reduced) {
+      drawTrail(ctx, trailRef.current.slice(0, -1), BALL_R); // not the newest point: that is the ball
+      fx.draw(ctx);
+    }
+    const b = bannerRef.current;
+    if (b) {
+      const age = now - b.start;
+      if (age > BANNER_HOLD_MS + BANNER_FADE_MS) bannerRef.current = null;
+      else drawBanner(ctx, h.width, h.height, b, age, reduced);
+    }
+    ctx.restore();
   }, []);
 
   useEffect(draw, [draw, state]);
@@ -112,8 +139,15 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const h = s.course[s.holeIndex];
     const result = simulateShot(h, s.ball, { angle: s.angle, power: s.power });
     dispatch({ type: "shoot", result });
+    const strokes = s.stroke + 1;
     const done = () => {
       animRef.current = null;
+      trailRef.current = [];
+      if (result.sunk) {
+        bannerRef.current = { ...bannerFor(strokes, h.par), start: performance.now() };
+        // Reduced motion has no frame loop: redraw once when the banner should go.
+        if (reducedMotion()) window.setTimeout(draw, BANNER_HOLD_MS + 20);
+      }
       dispatch({ type: "settle" });
     };
     if (reducedMotion() || result.path.length < 2) {
@@ -122,12 +156,37 @@ export function GolfGame({ course }: { course: Hole[] }) {
     }
     const t0 = performance.now();
     const travel = ((result.path.length - 1) / PATH_HZ) * 1000;
+    const hits = result.hits ?? [];
+    let nextHit = 0;
+    let confettiDone = false;
+    bannerRef.current = null;
+    trailRef.current = [];
     const tick = (now: number) => {
       // A frame's timestamp can be a little earlier than t0 (fast displays), so never go below 0.
       const t = Math.max(0, now - t0);
       const pos = pathPosition(result.path, (Math.min(t, travel) / 1000) * PATH_HZ);
       const drop = result.sunk ? Math.max(0, t - travel) / DROP_MS : 0;
-      if (result.sunk && t >= travel) Object.assign(pos, result.end);
+      const trail = trailRef.current;
+      if (t < travel) {
+        trail.push({ ...pos });
+        if (trail.length > TRAIL_LEN + 1) trail.shift();
+      }
+      while (nextHit < hits.length && (hits[nextHit].step / STEPS_PER_PATH_POINT / PATH_HZ) * 1000 <= t) {
+        fxRef.current.spark(hits[nextHit].pos, hits[nextHit].speed);
+        nextHit++;
+      }
+      if (result.sunk && t >= travel) {
+        Object.assign(pos, result.end);
+        // A slight spiral into the cup as the ball shrinks.
+        const d = Math.min(1, drop);
+        pos.x += Math.cos(d * 4) * 3 * (1 - d);
+        pos.y += Math.sin(d * 4) * 3 * (1 - d);
+        if (trail.length > 0) trail.shift();
+        if (drop >= 1 && !confettiDone) {
+          confettiDone = true;
+          fxRef.current.confetti(result.end);
+        }
+      }
       animRef.current = { pos, scale: 1 - Math.min(1, drop) };
       draw();
       if (t < travel + (result.sunk ? DROP_MS : 0)) rafRef.current = requestAnimationFrame(tick);
@@ -207,6 +266,8 @@ export function GolfGame({ course }: { course: Hole[] }) {
             onClick={() => {
               cancelAnimationFrame(rafRef.current);
               animRef.current = null;
+              bannerRef.current = null;
+              trailRef.current = [];
               dispatch({ type: "goto", holeIndex: i });
             }}
           >
