@@ -55,7 +55,7 @@ export function createFx(seed: number) {
         const a = -Math.PI / 2 + (rnd() - 0.5) * Math.PI * 1.3;
         const v = 120 + rnd() * 220;
         const max = 1500 + rnd() * 100;
-        add({ x: pos.x, y: pos.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: max, max, color: CONFETTI_COLORS[i % CONFETTI_COLORS.length], size: 3 + rnd() * 3, gravity: 600 });
+        add({ x: pos.x, y: pos.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: max, max, color: CONFETTI_COLORS[i % CONFETTI_COLORS.length], size: 6 + rnd() * 4, gravity: 600 });
       }
     },
     update(dtMs: number) {
@@ -76,9 +76,11 @@ export function createFx(seed: number) {
     draw(ctx: Ctx) {
       ctx.save();
       for (const p of list) {
-        ctx.globalAlpha = Math.max(0, p.life / p.max);
+        // Full colour for most of its life, fading only at the end; pieces flutter as they fall.
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / p.max / 0.35));
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        const w = p.size * (0.35 + 0.65 * Math.abs(Math.cos(p.life / 90 + p.max)));
+        ctx.fillRect(p.x - w / 2, p.y - p.size / 2, w, p.size);
       }
       ctx.restore();
     },
