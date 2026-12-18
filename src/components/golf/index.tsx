@@ -210,7 +210,8 @@ export function GolfGame({ course }: { course: Hole[] }) {
     dragRef.current = true;
     pulledRef.current = false;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    canvasRef.current?.focus();
+    // preventScroll: scrolling mid-pull would shift the pointer and fake a huge pull.
+    canvasRef.current?.focus({ preventScroll: true });
     draw();
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
