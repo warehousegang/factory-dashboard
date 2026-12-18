@@ -40,3 +40,24 @@ test("huge page numbers show the last page, not a 500", async ({ page }) => {
   expect(res?.status()).toBe(200);
   await expect(page.getByTestId("runs-table")).toBeVisible();
 });
+
+test("Outcome header follows Status and every row shows one of the three labels", async ({ page }) => {
+  await page.goto("/runs");
+  const headers = page.getByTestId("runs-table").locator("thead th");
+  await expect(headers.nth(2)).toHaveText("Status");
+  await expect(headers.nth(3)).toHaveText("Outcome");
+  const cells = page.getByTestId("run-outcome");
+  expect(await cells.count()).toBe(await page.getByTestId("run-row").count());
+  for (const cell of await cells.all()) await expect(cell).toHaveText(/^(merged|not merged|unknown)$/);
+});
+
+test("runs with merged null render unknown, including rows without a PR number", async ({ page }) => {
+  const { db, close } = createDb(process.env.DATABASE_URL ?? "");
+  const all = await db.select().from(runs).orderBy(desc(runs.startedAt)).limit(25);
+  await close();
+  // The seed never sets merged, so every seeded row must read unknown.
+  expect(all.every((r) => r.merged === null)).toBe(true);
+  expect(all.some((r) => r.prNumber === null)).toBe(true);
+  await page.goto("/runs");
+  for (const row of await page.getByTestId("run-row").all()) await expect(row.getByTestId("run-outcome")).toHaveText("unknown");
+});

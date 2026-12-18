@@ -1,0 +1,94 @@
+.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3, 0.75rem);
+  width: 100%;
+}
+
+.canvas {
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 360 / 600;
+  touch-action: none;
+  border-radius: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+}
+
+.canvas:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 3px;
+}
+
+.status {
+  margin: 0;
+  color: var(--text, #e8ecf5);
+  font-size: var(--text-base, 1rem);
+}
+
+.button {
+  padding: 0.6rem 1.2rem;
+  border: 1px solid var(--accent, #4f86f7);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text, #e8ecf5);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 2px;
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.howto {
+  margin: 0;
+  max-width: 420px;
+  color: var(--muted, #a9b4c8);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.holes {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 420px;
+  width: 100%;
+  overflow-x: auto;
+  justify-content: center;
+  padding: 2px;
+}
+
+.holeButton {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border, #1e3360);
+  background: transparent;
+  color: var(--text, #e8ecf5);
+  font: 600 0.95rem/1 ui-monospace, monospace;
+  cursor: pointer;
+}
+
+.holeButton[aria-current="true"] {
+  background: #2f9e44;
+  border-color: #2f9e44;
+  color: #fff;
+}
+
+.holeButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.holeButton:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 2px;
+}

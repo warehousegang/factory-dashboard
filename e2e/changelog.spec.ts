@@ -10,4 +10,5 @@ test("changelog shows grouped run cards with a summary", async ({ page }) => {
   await expect(card).toContainText(/FAC-\d+/);
   await expect(card.getByRole("link")).toHaveAttribute("href", /\/pull\/\d+$/);
   await expect(card).toContainText(/\$\d+\.\d{2}/);
+  await expect(card.getByTestId("changelog-outcome")).toHaveText(/^(merged|not merged|unknown)$/);
 });

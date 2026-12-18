@@ -24,7 +24,7 @@ function edges(hole: Hole): Wall[] {
 }
 
 /** Push the ball out of a wall and bounce its velocity. */
-function collide(pos: Vec, vel: Vec, wall: Wall): void {
+function collide(pos: Vec, vel: Vec, wall: Wall, onBounce?: (speed: number) => void): void {
   const dx = wall.b.x - wall.a.x;
   const dy = wall.b.y - wall.a.y;
   const len2 = dx * dx + dy * dy;
@@ -53,6 +53,7 @@ function collide(pos: Vec, vel: Vec, wall: Wall): void {
   pos.y = cy + ny * BALL_R;
   const dot = vel.x * nx + vel.y * ny;
   if (dot < 0) {
+    onBounce?.(Math.hypot(vel.x, vel.y));
     vel.x = (vel.x - 2 * dot * nx) * KEEP;
     vel.y = (vel.y - 2 * dot * ny) * KEEP;
   }
@@ -67,6 +68,8 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
   const path: Vec[] = [{ ...pos }];
   let steps = 0;
   let sunk = false;
+  const hits: NonNullable<ShotResult["hits"]> = [];
+  const onBounce = (speed: number) => hits.push({ step: steps, pos: { x: pos.x, y: pos.y }, speed });
 
   while (steps < MAX_STEPS) {
     const speed = Math.hypot(vel.x, vel.y);
@@ -80,7 +83,7 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
     for (let i = 0; i < n; i++) {
       pos.x += (vel.x * DT) / n;
       pos.y += (vel.y * DT) / n;
-      for (const wall of walls) collide(pos, vel, wall);
+      for (const wall of walls) collide(pos, vel, wall, onBounce);
       // Hard guarantee: never outside the course.
       pos.x = Math.max(BALL_R, Math.min(hole.width - BALL_R, pos.x));
       pos.y = Math.max(BALL_R, Math.min(hole.height - BALL_R, pos.y));
@@ -97,5 +100,5 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
 
   const end = sunk ? { x: hole.cup.x, y: hole.cup.y } : { x: pos.x, y: pos.y };
   path.push({ ...end });
-  return { path, end, sunk, steps };
+  return { path, end, sunk, steps, hits };
 }
