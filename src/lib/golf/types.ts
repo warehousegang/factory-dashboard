@@ -25,4 +25,6 @@ export type ShotResult = {
   end: Vec;
   sunk: boolean;
   steps: number;
+  /** Each wall or edge bounce: the step it happened on, where, and the speed just before. */
+  hits?: { step: number; pos: Vec; speed: number }[];
 };
