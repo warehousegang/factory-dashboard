@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Hole, ShotResult } from "@/lib/golf/types";
-import { initialState, reduce } from "./game";
+import { initialState, reduce, statusText } from "./game";
 
 const hole = (n: number, par: number): Hole => ({
   number: n,
@@ -41,6 +41,34 @@ describe("goto", () => {
   it("keeps the scores of holes already finished", () => {
     const done = reduce(reduce(initialState(course), { type: "shoot", result: sunk }), { type: "settle" });
     const s = reduce(done, { type: "goto", holeIndex: 2 });
-    expect(s.scores).toEqual([1]);
+    expect(s.scores).toEqual([1, null, null]);
+  });
+  it("skipping ahead and finishing the last hole doesn't end the round", () => {
+    let s = reduce(initialState(course), { type: "goto", holeIndex: 2 });
+    s = reduce(reduce(s, { type: "shoot", result: sunk }), { type: "settle" });
+    expect(s.phase).toBe("holed");
+    expect(statusText(s)).not.toContain("Course complete");
+    // Next goes to the first hole still without a score, wrapping around.
+    s = reduce(s, { type: "next" });
+    expect(s.holeIndex).toBe(0);
+    expect(s.scores).toEqual([null, null, 1]);
+  });
+  it("replaying a hole overwrites its score instead of counting it twice", () => {
+    const play = (st: ReturnType<typeof initialState>, strokes: number) => {
+      for (let i = 1; i < strokes; i++) st = reduce(reduce(st, { type: "shoot", result: stopped }), { type: "settle" });
+      return reduce(reduce(st, { type: "shoot", result: sunk }), { type: "settle" });
+    };
+    let s = play(initialState(course), 3);
+    s = play(reduce(s, { type: "goto", holeIndex: 0 }), 2);
+    expect(s.scores).toEqual([2, null, null]);
+  });
+  it("finishes only when every hole has a score, and totals each hole once", () => {
+    const play = (st: ReturnType<typeof initialState>) => reduce(reduce(st, { type: "shoot", result: sunk }), { type: "settle" });
+    let s = play(initialState(course));
+    s = play(reduce(s, { type: "goto", holeIndex: 2 }));
+    expect(s.phase).toBe("holed");
+    s = play(reduce(s, { type: "next" }));
+    expect(s.phase).toBe("finished");
+    expect(statusText(s)).toContain("3 strokes, par 8");
   });
 });

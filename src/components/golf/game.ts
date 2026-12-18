@@ -14,8 +14,8 @@ export type GameState = {
   phase: Phase;
   /** True when the hole ended because the ball dropped (not picked up). */
   sunk: boolean;
-  /** Strokes per finished hole. */
-  scores: number[];
+  /** Strokes per hole, by hole index; null for a hole not finished yet. A replay overwrites. */
+  scores: (number | null)[];
 };
 export type Action =
   | { type: "aim"; angle: number; power: number }
@@ -25,7 +25,11 @@ export type Action =
   | { type: "restart" }
   | { type: "goto"; holeIndex: number };
 
-export function initialState(course: Hole[], holeIndex = 0, scores: number[] = []): GameState {
+export function initialState(
+  course: Hole[],
+  holeIndex = 0,
+  scores: (number | null)[] = course.map(() => null),
+): GameState {
   return {
     course,
     holeIndex,
@@ -60,16 +64,22 @@ export function reduce(s: GameState, a: Action): GameState {
       const stroke = s.stroke + 1;
       const sunk = a.result.sunk;
       const ended = sunk || stroke >= MAX_STROKES;
-      const last = s.holeIndex === s.course.length - 1;
-      const phase: Phase = !ended ? "aiming" : last ? "finished" : sunk ? "holed" : "pickedup";
-      const scores = ended ? [...s.scores, stroke] : s.scores;
+      const scores = ended ? s.scores.map((v, i) => (i === s.holeIndex ? stroke : v)) : s.scores;
+      // The round is over only when every hole has a score, however the player moved between holes.
+      const allDone = scores.every((v) => v !== null);
+      const phase: Phase = !ended ? "aiming" : allDone ? "finished" : sunk ? "holed" : "pickedup";
       return { ...s, stroke, ball: { ...a.result.end }, rolling: true, phase, sunk, scores };
     }
     case "settle":
       return s.rolling ? { ...s, rolling: false } : s;
     case "next":
       if (s.rolling || (s.phase !== "holed" && s.phase !== "pickedup")) return s;
-      return initialState(s.course, s.holeIndex + 1, s.scores);
+      // The next hole without a score, counting on from this one and wrapping around.
+      for (let k = 1; k <= s.course.length; k++) {
+        const i = (s.holeIndex + k) % s.course.length;
+        if (s.scores[i] === null) return initialState(s.course, i, s.scores);
+      }
+      return s;
     case "restart":
       return initialState(s.course);
     case "goto":
@@ -87,7 +97,7 @@ export function statusText(s: GameState): string {
     ? `Holed in ${s.stroke}. ${scoreName(s.stroke, hole.par)}`
     : `Picked up after ${s.stroke} strokes.`;
   if (s.phase !== "finished") return result;
-  const total = s.scores.reduce((x, y) => x + y, 0);
+  const total = s.scores.reduce<number>((x, y) => x + (y ?? 0), 0);
   const par = s.course.reduce((x, h) => x + h.par, 0);
   return `${result} Course complete: ${total} strokes, par ${par}.`;
 }
