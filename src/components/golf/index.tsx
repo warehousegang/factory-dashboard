@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { BALL_R, CUP_R, simulateShot } from "@/lib/golf/physics";
+import { simulateShot } from "@/lib/golf/physics";
 import type { Hole, Vec } from "@/lib/golf/types";
+import { drawScene } from "./art";
 import { initialState, reduce, statusText } from "./game";
 import styles from "./golf.module.css";
 
@@ -42,6 +43,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<Anim | null>(null);
   const rafRef = useRef(0);
+  const timeRef = useRef(0); // ms since mount, drives the flag wave
   const dragRef = useRef(false);
   const pulledRef = useRef(false);
   const keyAimRef = useRef(false); // aiming with the keyboard: always show the aim line
@@ -60,112 +62,49 @@ export function GolfGame({ course }: { course: Hole[] }) {
       canvas.height = h.height * dpr;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const W = h.width;
-    const H = h.height;
-    const RAIL = 10;
-    // Fairway: mown grass stripes.
-    for (let y = 0, i = 0; y < H; y += 40, i++) {
-      ctx.fillStyle = i % 2 ? "#2f9e44" : "#37b24d";
-      ctx.fillRect(0, y, W, 40);
-    }
-    // Tee mat.
-    ctx.fillStyle = "#1f7a33";
-    roundRect(ctx, h.tee.x - 22, h.tee.y - 14, 44, 28, 6);
-    ctx.fill();
-    // Cup with a white rim, then the flag.
-    ctx.fillStyle = "#f1f3f5";
-    ctx.beginPath();
-    ctx.arc(h.cup.x, h.cup.y, CUP_R + 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#111";
-    ctx.beginPath();
-    ctx.arc(h.cup.x, h.cup.y, CUP_R, 0, Math.PI * 2);
-    ctx.fill();
-    const pole = Math.max(16, Math.min(44, h.cup.y - RAIL * 2 - 2));
-    ctx.strokeStyle = "#f8f9fa";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(h.cup.x, h.cup.y);
-    ctx.lineTo(h.cup.x, h.cup.y - pole);
-    ctx.stroke();
-    ctx.fillStyle = "#fa5252";
-    ctx.beginPath();
-    ctx.moveTo(h.cup.x, h.cup.y - pole);
-    ctx.lineTo(h.cup.x + 22, h.cup.y - pole + 7);
-    ctx.lineTo(h.cup.x, h.cup.y - pole + 14);
-    ctx.closePath();
-    ctx.fill();
-    // Wooden rails: the course edge and every inner wall.
-    ctx.lineCap = "round";
-    const rail = (a: Vec, b: Vec, w: number) => {
-      ctx.strokeStyle = "#6b4423";
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.strokeStyle = "#a0703f";
-      ctx.lineWidth = w / 3;
-      ctx.stroke();
-    };
-    rail({ x: 0, y: 0 }, { x: W, y: 0 }, RAIL);
-    rail({ x: W, y: 0 }, { x: W, y: H }, RAIL);
-    rail({ x: W, y: H }, { x: 0, y: H }, RAIL);
-    rail({ x: 0, y: H }, { x: 0, y: 0 }, RAIL);
-    for (const w of h.walls) rail(w.a, w.b, 10);
-    // Hole sign.
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    // Top-left, unless the cup and flag sit there; then top-right.
-    const signX = h.cup.x < 16 + 128 + 30 && h.cup.y < 16 + 28 + 60 ? W - 16 - 128 : 16;
-    roundRect(ctx, signX, 16, 128, 28, 6);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.font = "600 13px ui-monospace, monospace";
-    ctx.fillText(`HOLE ${h.number} · PAR ${h.par}`, signX + 10, 35);
     const anim = animRef.current;
     const pos = anim ? anim.pos : s.ball;
     const scale = anim ? anim.scale : s.sunk ? 0 : 1;
-    if (!anim && s.phase === "aiming" && ((dragRef.current && pulledRef.current) || (!dragRef.current && keyAimRef.current))) {
-      // Aim line in the shot direction, coloured by power.
-      const len = 30 + s.power * 110;
-      const rad = (s.angle * Math.PI) / 180;
-      ctx.strokeStyle = s.power < 0.45 ? "#ffffff" : s.power < 0.8 ? "#ffd43b" : "#ff6b6b";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([2, 8]);
-      ctx.beginPath();
-      ctx.moveTo(pos.x, pos.y);
-      ctx.lineTo(pos.x + Math.cos(rad) * len, pos.y + Math.sin(rad) * len);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (!anim && s.phase === "aiming" && s.stroke === 0 && !dragRef.current) {
-      // First-shot hint next to the ball.
-      ctx.fillStyle = "rgba(0,0,0,0.55)";
-      // Above the ball when there is room, otherwise below it.
-      const top = pos.y - 74 >= RAIL * 2 ? pos.y - 74 : pos.y + 20;
-      roundRect(ctx, W / 2 - 120, top, 240, 40, 8);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = "600 14px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Press, pull back like a slingshot,", W / 2, top + 17);
-      ctx.fillText("then let go", W / 2, top + 34);
-      ctx.textAlign = "start";
-    }
-    if (scale > 0) {
-      ctx.fillStyle = "rgba(0,0,0,0.3)";
-      ctx.beginPath();
-      ctx.arc(pos.x + 2, pos.y + 3, BALL_R * scale, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, BALL_R * scale, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const aiming = !anim && s.phase === "aiming";
+    const showAim = aiming && (dragRef.current ? pulledRef.current : keyAimRef.current);
+    drawScene(
+      ctx,
+      h,
+      {
+        ball: pos,
+        ballScale: scale,
+        aim: showAim ? { angle: s.angle, power: s.power } : null,
+        hint: aiming && s.stroke === 0 && !dragRef.current,
+        reducedMotion: reducedMotion(),
+      },
+      timeRef.current,
+    );
   }, []);
 
   useEffect(draw, [draw, state]);
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  // One loop keeps the flag waving; it pauses while the page is hidden and stops on unmount.
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const t0 = performance.now();
+    let id = 0;
+    const frame = (now: number) => {
+      timeRef.current = Math.max(0, now - t0); // a frame's timestamp can be earlier than t0
+      draw();
+      id = requestAnimationFrame(frame);
+    };
+    const onVisibility = () => {
+      cancelAnimationFrame(id);
+      id = document.hidden ? 0 : requestAnimationFrame(frame);
+    };
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      cancelAnimationFrame(id);
+    };
+  }, [draw]);
 
   const shoot = useCallback(() => {
     const s = stateRef.current;
@@ -177,7 +116,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
       animRef.current = null;
       dispatch({ type: "settle" });
     };
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || result.path.length < 2) {
+    if (reducedMotion() || result.path.length < 2) {
       done();
       return;
     }
@@ -316,12 +255,6 @@ export function GolfGame({ course }: { course: Hole[] }) {
   );
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+function reducedMotion(): boolean {
+  return !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
