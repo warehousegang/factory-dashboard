@@ -92,4 +92,29 @@ describe("drawScene", () => {
     expect(arrow(run(COURSE[0], { aim: { angle: 30, power: 0.9 } }))).toBe(true);
     expect(arrow(run(COURSE[0], { aim: null }))).toBe(false);
   });
+
+  it("draws a cached frame in under 4 ms of JS time (no-op context)", () => {
+    const noop = () => undefined;
+    const grad = { addColorStop: noop };
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (t, p: string) => (p in t ? t[p] : p.startsWith("create") ? () => grad : noop),
+      set: (t, p: string, v) => ((t[p] = v), true),
+    }) as unknown as CanvasRenderingContext2D;
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const v: View = { ...view, aim: { angle: 30, power: 0.9 } };
+    const times: number[] = [];
+    for (const h of COURSE) {
+      const hole = fresh(h);
+      drawScene(ctx, hole, v, 0); // builds the static layer
+      for (let i = 0; i < 50; i++) {
+        const s = performance.now();
+        drawScene(ctx, hole, v, i * 16);
+        times.push(performance.now() - s);
+      }
+    }
+    times.sort((a, b) => a - b);
+    const p95 = times[Math.floor(times.length * 0.95)];
+    console.log(`frame JS time, ${times.length} frames: median ${times[times.length >> 1].toFixed(3)} ms, p95 ${p95.toFixed(3)} ms, max ${times[times.length - 1].toFixed(3)} ms`);
+    expect(p95).toBeLessThan(4);
+  });
 });
