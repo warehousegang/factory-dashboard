@@ -54,3 +54,41 @@
   line-height: 1.5;
   text-align: center;
 }
+
+.holes {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 420px;
+  width: 100%;
+  overflow-x: auto;
+  justify-content: center;
+  padding: 2px;
+}
+
+.holeButton {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--border, #1e3360);
+  background: transparent;
+  color: var(--text, #e8ecf5);
+  font: 600 0.95rem/1 ui-monospace, monospace;
+  cursor: pointer;
+}
+
+.holeButton[aria-current="true"] {
+  background: #2f9e44;
+  border-color: #2f9e44;
+  color: #fff;
+}
+
+.holeButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.holeButton:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 2px;
+}

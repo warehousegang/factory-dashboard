@@ -256,6 +256,25 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const over = !state.rolling && state.phase !== "aiming";
   return (
     <div className={styles.game}>
+      <nav className={styles.holes} aria-label="Holes">
+        {course.map((h, i) => (
+          <button
+            key={h.number}
+            type="button"
+            className={styles.holeButton}
+            aria-label={`Go to hole ${h.number}`}
+            aria-current={i === state.holeIndex ? "true" : undefined}
+            disabled={state.rolling}
+            onClick={() => {
+              cancelAnimationFrame(rafRef.current);
+              animRef.current = null;
+              dispatch({ type: "goto", holeIndex: i });
+            }}
+          >
+            {h.number}
+          </button>
+        ))}
+      </nav>
       <canvas
         ref={canvasRef}
         className={styles.canvas}

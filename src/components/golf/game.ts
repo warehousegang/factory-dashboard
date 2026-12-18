@@ -22,7 +22,8 @@ export type Action =
   | { type: "shoot"; result: ShotResult }
   | { type: "settle" }
   | { type: "next" }
-  | { type: "restart" };
+  | { type: "restart" }
+  | { type: "goto"; holeIndex: number };
 
 export function initialState(course: Hole[], holeIndex = 0, scores: number[] = []): GameState {
   return {
@@ -71,6 +72,10 @@ export function reduce(s: GameState, a: Action): GameState {
       return initialState(s.course, s.holeIndex + 1, s.scores);
     case "restart":
       return initialState(s.course);
+    case "goto":
+      // Jump to any hole from its tee. Ignored mid-roll or for a hole that doesn't exist.
+      if (s.rolling || !Number.isInteger(a.holeIndex) || a.holeIndex < 0 || a.holeIndex >= s.course.length) return s;
+      return initialState(s.course, a.holeIndex, s.scores);
   }
 }
 
