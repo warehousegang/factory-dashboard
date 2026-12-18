@@ -31,4 +31,25 @@ export const COURSE: Hole[] = [
     builtBy: "FAC-116",
     builtOn: "2026-12-17",
   },
+  {
+    number: 3,
+    name: "The Bank Shot",
+    par: 3,
+    width: 360,
+    height: 600,
+    tee: { x: 180, y: 540 },
+    cup: { x: 180, y: 230 },
+    walls: [
+      // A wide wall blocks the middle; go around an end of it.
+      { a: { x: 70, y: 320 }, b: { x: 290, y: 320 } },
+      // A short angled wall near the top right to bank off.
+      { a: { x: 250, y: 120 }, b: { x: 330, y: 180 } },
+    ],
+    solution: [
+      { angle: 10, power: 0.3 },
+      { angle: 268, power: 0.9 },
+    ],
+    builtBy: "FAC-120",
+    builtOn: "2026-12-18",
+  },
 ];
