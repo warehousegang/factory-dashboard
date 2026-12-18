@@ -8,14 +8,11 @@ export type View = {
   hint: boolean;
   reducedMotion: boolean;
 };
-
 type Ctx = CanvasRenderingContext2D;
-
 const RAIL_W = 12;
-const LAYER_SCALE = 2; // offscreen layer resolution, so the cached grass stays sharp on retina screens
+const LAYER_SCALE = 2; // cached layer resolution, sharp on retina screens
 const TAU = Math.PI * 2;
 const layers = new WeakMap<Hole, HTMLCanvasElement>();
-
 /** Small seeded hash: the same n always gives the same number in [0, 1). */
 function hash(n: number): number {
   let x = Math.imul(n + 0x9e3779b9, 0x85ebca6b);
@@ -116,15 +113,11 @@ function cup(ctx: Ctx, c: Vec) {
 }
 
 function rail(ctx: Ctx, a: Vec, b: Vec) {
-  // Unit normal across the rail, pointing toward the light (up, then left), so the
-  // highlight sits on the lit side of horizontal, vertical and angled rails alike.
+  // Unit normal toward the light (up, then left): the highlight sits on the lit side of any rail.
   const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  let nx = -(b.y - a.y) / len;
-  let ny = (b.x - a.x) / len;
-  if (ny > 0 || (ny === 0 && nx > 0)) {
-    nx = -nx;
-    ny = -ny;
-  }
+  const flip = (b.x - a.x) / len > 0 || ((b.x - a.x) === 0 && -(b.y - a.y) / len > 0) ? -1 : 1;
+  const nx = (-(b.y - a.y) / len) * flip;
+  const ny = ((b.x - a.x) / len) * flip;
   const line = (color: string, w: number, off = 0) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
