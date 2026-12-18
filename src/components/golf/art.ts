@@ -116,12 +116,21 @@ function cup(ctx: Ctx, c: Vec) {
 }
 
 function rail(ctx: Ctx, a: Vec, b: Vec) {
-  const line = (color: string, w: number, dy = 0) => {
+  // Unit normal across the rail, pointing toward the light (up, then left), so the
+  // highlight sits on the lit side of horizontal, vertical and angled rails alike.
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  let nx = -(b.y - a.y) / len;
+  let ny = (b.x - a.x) / len;
+  if (ny > 0 || (ny === 0 && nx > 0)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const line = (color: string, w: number, off = 0) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y + dy);
-    ctx.lineTo(b.x, b.y + dy);
+    ctx.moveTo(a.x - nx * off, a.y - ny * off);
+    ctx.lineTo(b.x - nx * off, b.y - ny * off);
     ctx.stroke();
   };
   ctx.save();
