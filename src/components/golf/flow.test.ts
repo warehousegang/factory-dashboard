@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Hole } from "@/lib/golf/types";
-import { titleCardAlpha } from "./game";
+import { dismissCard, holeFinished, nextPillLabel, titleCardAlpha } from "./game";
 import { Scorecard } from "./scorecard";
 
 const hole = (n: number, par: number): Hole => ({
@@ -52,5 +52,19 @@ describe("Scorecard", () => {
   it("shows the right total and Play again", () => {
     expect(html).toMatch(/Total[\s\S]*?<td[^>]*>6<\/td>/);
     expect(html).toContain("Play again");
+  });
+});
+
+describe("flow helpers", () => {
+  it("picks the pill label", () => {
+    expect(nextPillLabel(false)).toBe("Next hole →");
+    expect(nextPillLabel(true)).toBe("See scorecard");
+  });
+  it("ticks only finished holes", () => {
+    expect(holeFinished([2, null, 4], 0)).toBe(true);
+    expect(holeFinished([2, null, 4], 1)).toBe(false);
+  });
+  it("tap or key dismisses the title card", () => {
+    expect(dismissCard()).toBeNull();
   });
 });

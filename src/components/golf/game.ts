@@ -102,6 +102,21 @@ export function titleCardAlpha(msSinceHoleStart: number): number {
   return 1;
 }
 
+/** Label of the on-green pill: "Next hole →" before the last hole, "See scorecard" after it. */
+export function nextPillLabel(last: boolean): string {
+  return last ? "See scorecard" : "Next hole →";
+}
+
+/** Whether a hole's picker button shows the ✓ tick: it has a recorded score. */
+export function holeFinished(scores: (number | null)[], i: number): boolean {
+  return scores[i] != null;
+}
+
+/** A tap or key press dismisses the title card: returns the new card start (always null). */
+export function dismissCard(): null {
+  return null;
+}
+
 export function statusText(s: GameState): string {
   const hole = s.course[s.holeIndex];
   const line = `Hole ${hole.number} · Par ${hole.par} · Stroke ${s.stroke}`;
