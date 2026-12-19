@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { simulateShot } from "@/lib/golf/physics";
 import type { Hole, Vec } from "@/lib/golf/types";
 import { drawScene } from "./art";
 import { BANNER_FADE_MS, BANNER_HOLD_MS, bannerFor, createFx, drawBanner, drawTrail } from "./fx";
 import { initialState, reduce, statusText } from "./game";
 import styles from "./golf.module.css";
+import { createSound } from "./sound";
 
 const PATH_HZ = 120;
 const DROP_MS = 220;
@@ -15,6 +16,13 @@ const MIN_PULL = 8; // a shorter pull is a tap, not a shot
 const TRAIL_LEN = 12;
 const BALL_R = 6;
 const STEPS_PER_PATH_POINT = 4; // physics steps between path points
+const CLACK_FULL_SPEED = 800; // wall-hit speed that gives a full-volume clack
+const SOUND_KEY = "golf-sound";
+
+function makeAudioContext(): AudioContext | null {
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  return Ctor ? new Ctor() : null;
+}
 
 /** Slingshot aim: pull back from where you pressed and the ball goes the other way.
  * Returns null for a pull shorter than MIN_PULL, so a tap never takes a shot. */
@@ -56,6 +64,30 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const trailRef = useRef<Vec[]>([]);
   const bannerRef = useRef<{ text: string; color: string; start: number } | null>(null);
   const lastRef = useRef(0);
+  const soundRef = useRef(createSound(makeAudioContext));
+  const [soundOn, setSoundOn] = useState(false); // off by default; the saved choice loads after mount
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(SOUND_KEY) === "on") {
+        soundRef.current.setEnabled(true);
+        setSoundOn(true);
+      }
+    } catch {
+      // storage blocked: stay off
+    }
+  }, []);
+
+  const toggleSound = () => {
+    const next = !soundOn;
+    soundRef.current.setEnabled(next);
+    setSoundOn(next);
+    try {
+      window.localStorage.setItem(SOUND_KEY, next ? "on" : "off");
+    } catch {
+      // storage blocked: the choice just won't be remembered
+    }
+  };
   const hole = course[state.holeIndex];
 
   const draw = useCallback(() => {
@@ -140,17 +172,21 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const result = simulateShot(h, s.ball, { angle: s.angle, power: s.power });
     dispatch({ type: "shoot", result });
     const strokes = s.stroke + 1;
+    const sound = soundRef.current;
+    sound.putt(s.power);
     const done = () => {
       animRef.current = null;
       trailRef.current = [];
       if (result.sunk) {
         bannerRef.current = { ...bannerFor(strokes, h.par), start: performance.now() };
+        if (strokes < h.par) sound.cheer(); // birdie or better (a hole in one included)
         // Reduced motion has no frame loop: redraw once when the banner should go.
         if (reducedMotion()) window.setTimeout(draw, BANNER_HOLD_MS + 20);
       }
       dispatch({ type: "settle" });
     };
     if (reducedMotion() || result.path.length < 2) {
+      if (result.sunk) sound.cup();
       done();
       return;
     }
@@ -159,6 +195,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     const hits = result.hits ?? [];
     let nextHit = 0;
     let confettiDone = false;
+    let cupDone = false;
     bannerRef.current = null;
     trailRef.current = [];
     const tick = (now: number) => {
@@ -173,9 +210,14 @@ export function GolfGame({ course }: { course: Hole[] }) {
       }
       while (nextHit < hits.length && (hits[nextHit].step / STEPS_PER_PATH_POINT / PATH_HZ) * 1000 <= t) {
         fxRef.current.spark(hits[nextHit].pos, hits[nextHit].speed);
+        sound.clack(hits[nextHit].speed / CLACK_FULL_SPEED);
         nextHit++;
       }
       if (result.sunk && t >= travel) {
+        if (!cupDone) {
+          cupDone = true;
+          sound.cup();
+        }
         Object.assign(pos, result.end);
         // A slight spiral into the cup as the ball shrinks.
         const d = Math.min(1, drop);
@@ -275,6 +317,16 @@ export function GolfGame({ course }: { course: Hole[] }) {
           </button>
         ))}
       </nav>
+      <div className={styles.stage}>
+      <button
+        type="button"
+        className={styles.mute}
+        aria-pressed={soundOn}
+        aria-label={soundOn ? "Sound on" : "Sound off"}
+        onClick={toggleSound}
+      >
+        <span aria-hidden="true">{soundOn ? "🔊" : "🔇"}</span>
+      </button>
       <canvas
         ref={canvasRef}
         className={styles.canvas}
@@ -295,6 +347,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
           }
         }}
       />
+      </div>
       <p className={styles.howto}>
         <strong>How to play:</strong> press anywhere on the green and pull back like a slingshot. The further you
         pull, the harder the shot. Let go to putt. Keyboard: ← → to aim, ↑ ↓ for power, Space to shoot.

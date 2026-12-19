@@ -6,7 +6,35 @@
   width: 100%;
 }
 
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+}
+
+.mute {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mute:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 2px;
+}
+
 .canvas {
+  display: block;
   width: 100%;
   max-width: 420px;
   aspect-ratio: 360 / 600;
