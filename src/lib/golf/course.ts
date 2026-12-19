@@ -52,4 +52,25 @@ export const COURSE: Hole[] = [
     builtBy: "FAC-120",
     builtOn: "2026-12-18",
   },
+  {
+    number: 4,
+    name: "The Zig-Zag",
+    par: 4,
+    width: 360,
+    height: 600,
+    tee: { x: 60, y: 540 },
+    cup: { x: 300, y: 80 },
+    walls: [
+      // Gap on the right.
+      { a: { x: 0, y: 400 }, b: { x: 260, y: 400 } },
+      // Gap on the left.
+      { a: { x: 100, y: 220 }, b: { x: 360, y: 220 } },
+    ],
+    solution: [
+      { angle: 328, power: 0.85 },
+      { angle: 200, power: 1 },
+    ],
+    builtBy: "FAC-121",
+    builtOn: "2026-12-18",
+  },
 ];
