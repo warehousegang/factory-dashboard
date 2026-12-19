@@ -1,5 +1,5 @@
 import { BALL_R, CUP_R } from "@/lib/golf/physics";
-import type { Hole, Vec } from "@/lib/golf/types";
+import type { Hole, Rect, Vec } from "@/lib/golf/types";
 
 export type View = {
   ball: Vec;
@@ -12,7 +12,8 @@ type Ctx = CanvasRenderingContext2D;
 const RAIL_W = 12;
 const LAYER_SCALE = 2; // cached layer resolution, sharp on retina screens
 const TAU = Math.PI * 2;
-const layers = new WeakMap<Hole, HTMLCanvasElement>();
+type Part = "all" | "base" | "top";
+const layers: Record<Part, WeakMap<Hole, HTMLCanvasElement>> = { all: new WeakMap(), base: new WeakMap(), top: new WeakMap() };
 /** Small seeded hash: the same n always gives the same number in [0, 1). */
 function hash(n: number): number {
   let x = Math.imul(n + 0x9e3779b9, 0x85ebca6b);
@@ -140,8 +141,70 @@ function rail(ctx: Ctx, a: Vec, b: Vec) {
   ctx.restore();
 }
 
-function staticLayer(h: Hole): HTMLCanvasElement {
-  const cached = layers.get(h);
+/** A soft bunker: shaded top-left edge, sand grains and a light rim. */
+function sand(ctx: Ctx, r: Rect, k: number) {
+  roundRect(ctx, r.x, r.y, r.w, r.h, 18);
+  ctx.fillStyle = "#e9d8a6";
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  // Inner shadow: everything inside the bunker except a copy shifted down-right.
+  ctx.beginPath();
+  ctx.rect(r.x - 10, r.y - 10, r.w + 20, r.h + 20);
+  ctx.moveTo(r.x + 5 + 18, r.y + 5);
+  ctx.arcTo(r.x + 5 + r.w, r.y + 5, r.x + 5 + r.w, r.y + 5 + r.h, 18);
+  ctx.arcTo(r.x + 5 + r.w, r.y + 5 + r.h, r.x + 5, r.y + 5 + r.h, 18);
+  ctx.arcTo(r.x + 5, r.y + 5 + r.h, r.x + 5, r.y + 5, 18);
+  ctx.arcTo(r.x + 5, r.y + 5, r.x + 5 + r.w, r.y + 5, 18);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(0,0,0,0.18)";
+  ctx.fill("evenodd");
+  const grains = Math.round(((r.w * r.h) / 10000) * 120);
+  for (let i = 0; i < grains; i++) {
+    const n = 5000 + k * 100003 + i * 3;
+    ctx.fillStyle = hash(n + 2) < 0.5 ? "#d4b483" : "#f3e6c0";
+    ctx.fillRect(r.x + hash(n) * r.w, r.y + hash(n + 1) * r.h, 1, 1);
+  }
+  ctx.restore();
+  roundRect(ctx, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 17);
+  ctx.strokeStyle = "#f6ecd0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+/** A pond with a foam edge and 3 to 5 ripple lines drifting sideways (period 3 s). */
+function water(ctx: Ctx, r: Rect, k: number, timeMs: number) {
+  const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+  g.addColorStop(0, "#4dabf7");
+  g.addColorStop(1, "#1c7ed6");
+  ctx.fillStyle = g;
+  roundRect(ctx, r.x, r.y, r.w, r.h, 14);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 1;
+  ctx.lineCap = "round";
+  const n = 3 + Math.floor(hash(k * 17 + 9000) * 3);
+  const len = Math.min(40, r.w / 3);
+  for (let i = 0; i < n; i++) {
+    const phase = (timeMs / 3000 + hash(k * 17 + i + 9100)) % 1;
+    const x = r.x - len + phase * (r.w + len);
+    const y = r.y + ((i + 0.5) / n) * r.h;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + len / 2, y - 2, x + len, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  roundRect(ctx, r.x, r.y, r.w, r.h, 14);
+  ctx.strokeStyle = "rgba(255,255,255,0.5)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function staticLayer(h: Hole, part: Part = "all"): HTMLCanvasElement {
+  const cached = layers[part].get(h);
   if (cached) return cached;
   const layer = document.createElement("canvas");
   layer.width = h.width * LAYER_SCALE;
@@ -149,7 +212,14 @@ function staticLayer(h: Hole): HTMLCanvasElement {
   const ctx = layer.getContext("2d") as Ctx;
   ctx.scale(LAYER_SCALE, LAYER_SCALE);
   const { width: W, height: H } = h;
-  grass(ctx, W, H);
+  if (part !== "top") {
+    grass(ctx, W, H);
+    h.sand?.forEach((r, k) => sand(ctx, r, k));
+  }
+  if (part === "base") {
+    layers.base.set(h, layer);
+    return layer;
+  }
   tee(ctx, h.tee);
   cup(ctx, h.cup);
   const corners = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }];
@@ -161,7 +231,7 @@ function staticLayer(h: Hole): HTMLCanvasElement {
   ctx.fillStyle = "#fff";
   ctx.font = "600 13px ui-monospace, monospace";
   ctx.fillText(`HOLE ${h.number} · PAR ${h.par}`, signX + 10, 35);
-  layers.set(h, layer);
+  layers[part].set(h, layer);
   return layer;
 }
 
@@ -231,7 +301,14 @@ function ball(ctx: Ctx, p: Vec, scale: number) {
 
 /** Draws one whole frame: the cached static layer, then the flag, hint, aim line and ball. */
 export function drawScene(ctx: Ctx, hole: Hole, view: View, timeMs: number): void {
-  ctx.drawImage(staticLayer(hole), 0, 0, hole.width, hole.height);
+  if (hole.water?.length) {
+    // Water sits between the grass/sand and the tee, rails and cup, so the layer is split in two.
+    ctx.drawImage(staticLayer(hole, "base"), 0, 0, hole.width, hole.height);
+    hole.water.forEach((r, k) => water(ctx, r, k, view.reducedMotion ? 0 : timeMs));
+    ctx.drawImage(staticLayer(hole, "top"), 0, 0, hole.width, hole.height);
+  } else {
+    ctx.drawImage(staticLayer(hole), 0, 0, hole.width, hole.height);
+  }
   flag(ctx, hole, timeMs, view.reducedMotion);
   if (view.aim) aimLine(ctx, view.ball, view.aim);
   if (view.hint) {
