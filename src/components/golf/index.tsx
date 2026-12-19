@@ -5,8 +5,9 @@ import { simulateShot } from "@/lib/golf/physics";
 import type { Hole, Vec } from "@/lib/golf/types";
 import { drawScene } from "./art";
 import { BANNER_FADE_MS, BANNER_HOLD_MS, bannerFor, createFx, drawBanner, drawTrail } from "./fx";
-import { initialState, reduce, statusText } from "./game";
+import { initialState, reduce, statusText, titleCardAlpha } from "./game";
 import styles from "./golf.module.css";
+import { Scorecard } from "./scorecard";
 import { createSound } from "./sound";
 
 const PATH_HZ = 120;
@@ -46,6 +47,29 @@ export function pathPosition(path: Vec[], f: number): Vec {
   return { x: path[i].x + (path[i + 1].x - path[i].x) * k, y: path[i].y + (path[i + 1].y - path[i].y) * k };
 }
 
+function drawTitleCard(ctx: CanvasRenderingContext2D, h: Hole, alpha: number) {
+  const cx = h.width / 2;
+  const cy = h.height / 2;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(8, 14, 26, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(24, cy - 80, h.width - 48, 160, 16);
+  ctx.fill();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffd43b";
+  ctx.font = "700 20px system-ui, sans-serif";
+  ctx.fillText(`HOLE ${h.number}`, cx, cy - 50);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 34px system-ui, sans-serif";
+  ctx.fillText(h.name, cx, cy, h.width - 72);
+  ctx.fillStyle = "#ced4da";
+  ctx.font = "700 20px system-ui, sans-serif";
+  ctx.fillText(`PAR ${h.par}`, cx, cy + 50);
+  ctx.restore();
+}
+
 type Anim = { pos: Vec; scale: number };
 
 export function GolfGame({ course }: { course: Hole[] }) {
@@ -64,6 +88,10 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const trailRef = useRef<Vec[]>([]);
   const bannerRef = useRef<{ text: string; color: string; start: number } | null>(null);
   const lastRef = useRef(0);
+  const cardStartRef = useRef<number | null>(null); // title card start (ms); null when dismissed or done
+  const pillRef = useRef<HTMLButtonElement>(null);
+  const [pillReady, setPillReady] = useState(false);
+  const [showCard, setShowCard] = useState(false);
   const soundRef = useRef(createSound(makeAudioContext));
   const [soundOn, setSoundOn] = useState(false); // off by default; the saved choice loads after mount
 
@@ -137,11 +165,38 @@ export function GolfGame({ course }: { course: Hole[] }) {
       if (age > BANNER_HOLD_MS + BANNER_FADE_MS) bannerRef.current = null;
       else drawBanner(ctx, h.width, h.height, b, age, reduced);
     }
+    const cardStart = cardStartRef.current;
+    if (cardStart !== null) {
+      const a = titleCardAlpha(now - cardStart);
+      if (a > 0) drawTitleCard(ctx, h, a);
+      else cardStartRef.current = null;
+    }
     ctx.restore();
   }, []);
 
   useEffect(draw, [draw, state]);
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  // A title card at the start of every hole (not under reduced motion).
+  useEffect(() => {
+    if (state.stroke === 0) cardStartRef.current = reducedMotion() ? null : performance.now();
+  }, [state.holeIndex, state.stroke]);
+
+  // The big button waits until the score banner starts to fade.
+  const over = !state.rolling && state.phase !== "aiming";
+  const sunk = state.sunk;
+  useEffect(() => {
+    if (!over) return;
+    const id = window.setTimeout(() => setPillReady(true), sunk ? BANNER_HOLD_MS : 0);
+    return () => {
+      window.clearTimeout(id);
+      setPillReady(false);
+      setShowCard(false);
+    };
+  }, [over, sunk, state.holeIndex]);
+  useEffect(() => {
+    if (pillReady) pillRef.current?.focus({ preventScroll: true });
+  }, [pillReady]);
 
   // One loop keeps the flag waving; it pauses while the page is hidden and stops on unmount.
   useEffect(() => {
@@ -252,6 +307,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
+    cardStartRef.current = null;
     if (s.rolling || s.phase !== "aiming") return;
     startRef.current = toHole(e);
     keyAimRef.current = false;
@@ -275,6 +331,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const s = stateRef.current;
+    cardStartRef.current = null;
     if (s.rolling || s.phase !== "aiming") return;
     const keys: Record<string, [number, number]> = {
       ArrowLeft: [-3, 0],
@@ -293,7 +350,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
     }
   };
 
-  const over = !state.rolling && state.phase !== "aiming";
+  const last = state.phase === "finished";
   return (
     <div className={styles.game}>
       <nav className={styles.holes} aria-label="Holes">
@@ -314,6 +371,11 @@ export function GolfGame({ course }: { course: Hole[] }) {
             }}
           >
             {h.number}
+            {state.scores[i] !== null && (
+              <span className={styles.tick} aria-hidden="true">
+                ✓
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -347,6 +409,19 @@ export function GolfGame({ course }: { course: Hole[] }) {
           }
         }}
       />
+      {over && pillReady && last && showCard && (
+        <Scorecard course={course} scores={state.scores} onPlayAgain={() => dispatch({ type: "restart" })} />
+      )}
+      {over && pillReady && !(last && showCard) && (
+        <button
+          ref={pillRef}
+          type="button"
+          className={styles.nextPill}
+          onClick={() => (last ? setShowCard(true) : dispatch({ type: "next" }))}
+        >
+          {last ? "See scorecard" : "Next hole →"}
+        </button>
+      )}
       </div>
       <p className={styles.howto}>
         <strong>How to play:</strong> press anywhere on the green and pull back like a slingshot. The further you

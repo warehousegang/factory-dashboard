@@ -89,6 +89,19 @@ export function reduce(s: GameState, a: Action): GameState {
   }
 }
 
+export const TITLE_CARD_MS = 1400;
+const TITLE_FADE_IN_MS = 200;
+const TITLE_FADE_OUT_MS = 300;
+
+/** Title card opacity, 0 to 1: fade in 200 ms, hold, fade out over the last 300 ms, then 0. */
+export function titleCardAlpha(msSinceHoleStart: number): number {
+  const t = msSinceHoleStart;
+  if (!(t > 0) || t >= TITLE_CARD_MS) return 0;
+  if (t < TITLE_FADE_IN_MS) return t / TITLE_FADE_IN_MS;
+  if (t > TITLE_CARD_MS - TITLE_FADE_OUT_MS) return (TITLE_CARD_MS - t) / TITLE_FADE_OUT_MS;
+  return 1;
+}
+
 export function statusText(s: GameState): string {
   const hole = s.course[s.holeIndex];
   const line = `Hole ${hole.number} · Par ${hole.par} · Stroke ${s.stroke}`;
