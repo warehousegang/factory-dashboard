@@ -1,5 +1,5 @@
-import { BALL_R, simulateShot } from "./physics";
-import type { Hole, Vec } from "./types";
+import { BALL_R, inRect, simulateShot } from "./physics";
+import type { Hole, Rect, Vec } from "./types";
 
 function distToSegment(p: Vec, a: Vec, b: Vec): number {
   const dx = b.x - a.x;
@@ -22,6 +22,18 @@ function checkPoint(label: string, p: Vec, hole: Hole, out: string[]): void {
   }
 }
 
+function checkRects(kind: "sand" | "water", rects: Rect[] | undefined, hole: Hole, out: string[]): void {
+  (rects ?? []).forEach((r, i) => {
+    if (!(r.w > 0 && r.h > 0)) out.push(`${kind}[${i}] has zero or negative size`);
+    else if (r.x < 0 || r.y < 0 || r.x + r.w > hole.width || r.y + r.h > hole.height) {
+      out.push(`${kind}[${i}] reaches outside the course`);
+    }
+    for (const [label, p] of [["tee", hole.tee], ["cup", hole.cup]] as const) {
+      if (inRect(p, r)) out.push(`${label} is inside ${kind}`);
+    }
+  });
+}
+
 function isRealDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(`${s}T00:00:00Z`);
@@ -39,6 +51,8 @@ export function validateHole(hole: Hole, prev?: Hole): string[] {
 
   checkPoint("tee", hole.tee, hole, out);
   checkPoint("cup", hole.cup, hole, out);
+  checkRects("sand", hole.sand, hole, out);
+  checkRects("water", hole.water, hole, out);
 
   if (!Number.isInteger(hole.par) || hole.par < 2 || hole.par > 6) {
     out.push(`par ${hole.par} must be 2 to 6`);

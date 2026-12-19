@@ -1,4 +1,4 @@
-import type { Hole, Shot, ShotResult, Vec, Wall } from "./types";
+import type { Hole, Rect, Shot, ShotResult, Vec, Wall } from "./types";
 
 export const BALL_R = 6;
 export const CUP_R = 9;
@@ -11,7 +11,13 @@ export const STOP_SPEED = 4;
 const DECAY = Math.exp(-1.2 * DT);
 const FRICTION = 40 * DT;
 const KEEP = 0.8;
+const SAND_DECAY = Math.exp(-4 * DT);
+const SAND_FRICTION = 260 * DT;
 const PATH_EVERY = 4;
+
+export function inRect(p: Vec, r: Rect): boolean {
+  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+}
 
 function edges(hole: Hole): Wall[] {
   const { width: w, height: h } = hole;
@@ -68,13 +74,15 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
   const path: Vec[] = [{ ...pos }];
   let steps = 0;
   let sunk = false;
+  let splash = false;
   const hits: NonNullable<ShotResult["hits"]> = [];
   const onBounce = (speed: number) => hits.push({ step: steps, pos: { x: pos.x, y: pos.y }, speed });
 
   while (steps < MAX_STEPS) {
     const speed = Math.hypot(vel.x, vel.y);
     if (speed < STOP_SPEED) break;
-    const k = Math.max(0, speed * DECAY - FRICTION) / speed;
+    const inSand = hole.sand?.some((r) => inRect(pos, r)) ?? false;
+    const k = Math.max(0, inSand ? speed * SAND_DECAY - SAND_FRICTION : speed * DECAY - FRICTION) / speed;
     vel.x *= k;
     vel.y *= k;
 
@@ -87,8 +95,13 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
       // Hard guarantee: never outside the course.
       pos.x = Math.max(BALL_R, Math.min(hole.width - BALL_R, pos.x));
       pos.y = Math.max(BALL_R, Math.min(hole.height - BALL_R, pos.y));
+      if (hole.water?.some((r) => inRect(pos, r))) {
+        splash = true;
+        break;
+      }
     }
     steps++;
+    if (splash) break;
 
     const nearCup = Math.hypot(pos.x - hole.cup.x, pos.y - hole.cup.y) < CUP_R;
     if (nearCup && Math.hypot(vel.x, vel.y) < CAPTURE_SPEED) {
@@ -96,6 +109,11 @@ export function simulateShot(hole: Hole, start: Vec, shot: Shot): ShotResult {
       break;
     }
     if (steps % PATH_EVERY === 0) path.push({ x: pos.x, y: pos.y });
+  }
+
+  if (splash) {
+    path.push({ x: pos.x, y: pos.y });
+    return { path, end: { ...start }, sunk: false, steps, hits, splash: true };
   }
 
   const end = sunk ? { x: hole.cup.x, y: hole.cup.y } : { x: pos.x, y: pos.y };
