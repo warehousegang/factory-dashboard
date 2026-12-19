@@ -5,7 +5,7 @@ import { simulateShot } from "@/lib/golf/physics";
 import type { Hole, Vec } from "@/lib/golf/types";
 import { drawScene } from "./art";
 import { BANNER_FADE_MS, BANNER_HOLD_MS, bannerFor, createFx, drawBanner, drawTrail } from "./fx";
-import { dismissCard, holeFinished, initialState, nextPillLabel, reduce, statusText, titleCardAlpha } from "./game";
+import { cardAfterInput, holeFinished, initialState, nextPillLabel, pillDelayMs, reduce, statusText, titleCardAlpha } from "./game";
 import styles from "./golf.module.css";
 import { Scorecard } from "./scorecard";
 import { createSound } from "./sound";
@@ -187,7 +187,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   const sunk = state.sunk;
   useEffect(() => {
     if (!over) return;
-    const id = window.setTimeout(() => setPillReady(true), sunk ? BANNER_HOLD_MS : 0);
+    const id = window.setTimeout(() => setPillReady(true), pillDelayMs(sunk, BANNER_HOLD_MS));
     return () => {
       window.clearTimeout(id);
       setPillReady(false);
@@ -307,7 +307,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
-    cardStartRef.current = dismissCard();
+    cardStartRef.current = cardAfterInput(cardStartRef.current, e.type);
     if (s.rolling || s.phase !== "aiming") return;
     startRef.current = toHole(e);
     keyAimRef.current = false;
@@ -331,7 +331,7 @@ export function GolfGame({ course }: { course: Hole[] }) {
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const s = stateRef.current;
-    cardStartRef.current = dismissCard();
+    cardStartRef.current = cardAfterInput(cardStartRef.current, e.type);
     if (s.rolling || s.phase !== "aiming") return;
     const keys: Record<string, [number, number]> = {
       ArrowLeft: [-3, 0],

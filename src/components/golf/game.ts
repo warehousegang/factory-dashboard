@@ -117,6 +117,16 @@ export function dismissCard(): null {
   return null;
 }
 
+/** Title card start after an input event: a pointerdown or keydown clears it, anything else leaves it. */
+export function cardAfterInput(cardStart: number | null, eventType: string): number | null {
+  return eventType === "pointerdown" || eventType === "keydown" ? dismissCard() : cardStart;
+}
+
+/** How long after a hole ends the on-green pill appears: once a holed banner starts fading, at once otherwise. */
+export function pillDelayMs(sunk: boolean, bannerHoldMs: number): number {
+  return sunk ? bannerHoldMs : 0;
+}
+
 export function statusText(s: GameState): string {
   const hole = s.course[s.holeIndex];
   const line = `Hole ${hole.number} · Par ${hole.par} · Stroke ${s.stroke}`;

@@ -1,9 +1,16 @@
-import { createElement } from "react";
+import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Hole } from "@/lib/golf/types";
-import { dismissCard, holeFinished, nextPillLabel, titleCardAlpha } from "./game";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { COURSE } from "@/lib/golf/course";
+import { BANNER_HOLD_MS } from "./fx";
+import { cardAfterInput, dismissCard, holeFinished, nextPillLabel, pillDelayMs, titleCardAlpha } from "./game";
+import { GolfGame } from "./index";
 import { Scorecard } from "./scorecard";
+
+vi.stubGlobal("React", React);
 
 const hole = (n: number, par: number): Hole => ({
   number: n,
@@ -66,5 +73,25 @@ describe("flow helpers", () => {
   });
   it("tap or key dismisses the title card", () => {
     expect(dismissCard()).toBeNull();
+  });
+  it("pointerdown and keydown clear a running card; other events leave it", () => {
+    expect(cardAfterInput(1000, "pointerdown")).toBeNull();
+    expect(cardAfterInput(1000, "keydown")).toBeNull();
+    expect(cardAfterInput(1000, "pointermove")).toBe(1000);
+    expect(cardAfterInput(null, "pointermove")).toBeNull();
+  });
+  it("the pill waits for the banner to fade after a holed hole, and shows at once after a pick-up", () => {
+    expect(pillDelayMs(true, BANNER_HOLD_MS)).toBe(BANNER_HOLD_MS);
+    expect(BANNER_HOLD_MS).toBeGreaterThan(0);
+    expect(pillDelayMs(false, BANNER_HOLD_MS)).toBe(0);
+  });
+  it("the pill is not in the first render, and its style is a 48 px+ button over the canvas", () => {
+    const html = renderToStaticMarkup(createElement(GolfGame, { course: COURSE }));
+    expect(html).not.toContain("Next hole →");
+    expect(html).not.toContain("See scorecard");
+    const css = readFileSync(fileURLToPath(new URL("./golf.module.css", import.meta.url)), "utf8");
+    const rule = /\.nextPill \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("position: absolute");
+    expect(rule).toMatch(/min-height: (3rem|4[8-9]px|[5-9]\d px)/);
   });
 });
