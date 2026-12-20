@@ -27,7 +27,7 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
   const first = nights[0].night;
   const last = nights[nights.length - 1].night;
   return (
-    <figure data-testid={`trend-chart-${def.id}`} style={{ margin: 0 }}>
+    <figure data-testid={`trend-chart-${def.id}`} style={{ margin: 0, minWidth: 0, overflowWrap: "anywhere" }}>
       <figcaption style={{ fontFamily: mono, color: "var(--accent, #4f86f7)", marginBottom: "0.25rem" }}>{def.title}</figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${def.title}: ${nights.length} nights, max ${def.format(max)}`} style={{ width: "100%", height: "auto" }}>
         <line x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={PAD.t + innerH} stroke="var(--muted, #a9b4c8)" strokeWidth={1} />
@@ -54,6 +54,7 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
       </svg>
       <details>
         <summary style={{ color: "var(--muted, #a9b4c8)", fontFamily: mono, fontSize: "0.85rem" }}>Table version</summary>
+        <div style={{ overflowX: "auto", maxWidth: "100%" }}>
         <table style={{ fontFamily: mono, fontSize: "0.85rem" }}>
           <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{def.title}</caption>
           <thead>
@@ -71,6 +72,7 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
             ))}
           </tbody>
         </table>
+        </div>
       </details>
     </figure>
   );
@@ -79,7 +81,7 @@ function Chart({ def, nights }: { def: ChartDef; nights: Night[] }) {
 export function TrendsView({ nights }: { nights: Night[] }) {
   if (nights.length === 0) {
     return (
-      <p data-testid="trends-empty" style={{ color: "var(--muted, #a9b4c8)" }}>
+      <p data-testid="trends-empty" style={{ overflowWrap: "anywhere", color: "var(--muted, #a9b4c8)" }}>
         No runs yet. Trends appear after the first night.
       </p>
     );
@@ -92,10 +94,10 @@ export function TrendsView({ nights }: { nights: Night[] }) {
   });
   return (
     <>
-      <p data-testid="trends-summary" style={{ fontFamily: mono, color: "var(--accent-2, #7ef0c8)" }}>
+      <p data-testid="trends-summary" style={{ overflowWrap: "anywhere", fontFamily: mono, color: "var(--accent-2, #7ef0c8)" }}>
         {summary}
       </p>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1.5rem" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(280px, 100%), 1fr))", gap: "1.5rem" }}>
         {CHARTS.map((c) => (
           <Chart key={c.id} def={c} nights={nights} />
         ))}
