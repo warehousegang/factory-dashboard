@@ -26,6 +26,27 @@ function chart(html: string, id: string): string {
   return html.slice(start, end);
 }
 
+describe("TrendsView narrow screens", () => {
+  it("lets long figures wrap and tables scroll inside their own container", () => {
+    const html = renderToStaticMarkup(TrendsView({ nights: [night("2026-12-10", { cost: 123456789012.34 })] }));
+    expect(html).toContain("overflow-wrap:anywhere");
+    expect(html).toContain("overflow-x:auto");
+    expect(html).toContain("min-width:0");
+  });
+
+  it("renders 30 nights with a named svg for each of the six charts", () => {
+    const nights = Array.from({ length: 30 }, (_, i) => night(`2026-11-${String(i + 1).padStart(2, "0")}`));
+    const html = renderToStaticMarkup(TrendsView({ nights }));
+    expect(html.match(/role="img" aria-label="[^"]+30 nights/g)).toHaveLength(6);
+  });
+
+  it("empty state wraps long text and has no fixed pixel width", () => {
+    const html = renderToStaticMarkup(TrendsView({ nights: [] }));
+    expect(html).toContain("overflow-wrap:anywhere");
+    expect(html).not.toMatch(/width:\d+px/);
+  });
+});
+
 describe("TrendsView merged charts", () => {
   it("renders without throwing when every night has no merged PR", () => {
     const html = renderToStaticMarkup(TrendsView({ nights: [night("2026-12-10"), night("2026-12-11")] }));
