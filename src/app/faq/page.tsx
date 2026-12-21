@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { createDb } from "@/db/client";
+import { PageReceipt } from "@/components/page-receipt";
+import type { PageReceipt as PageReceiptData } from "@/lib/page-receipts";
+import { getPageReceiptForRoute } from "@/lib/queries/page-receipt";
 
 export const metadata: Metadata = { title: "FAQ · Factory Dashboard" };
 
@@ -6,7 +10,21 @@ const section = { marginBottom: "var(--space-5, 2.5rem)" } as const;
 const text = { color: "var(--muted, #a9b4c8)" } as const;
 const link = { color: "var(--accent, #4f86f7)" } as const;
 
-export default function FaqPage() {
+export const dynamic = "force-dynamic";
+
+export default async function FaqPage() {
+  let receipt: PageReceiptData | null = null;
+  try {
+    const { db, close } = createDb(process.env.DATABASE_URL ?? "");
+    try {
+      receipt = await getPageReceiptForRoute(db, "/faq");
+    } finally {
+      await close();
+    }
+  } catch {
+    receipt = null; // a missing receipt must never break the page
+  }
+
   return (
     <main>
       <h1>FAQ</h1>
@@ -54,6 +72,7 @@ export default function FaqPage() {
           <a style={link} href="/live">live pipeline</a>.
         </p>
       </section>
+      <PageReceipt receipt={receipt} />
     </main>
   );
 }
