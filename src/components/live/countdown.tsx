@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { nextRunAt } from "@/lib/schedule";
+import styles from "./live.module.css";
 
 function remaining(now: Date) {
   // Recompute the target on every tick so it rolls over to the next night.
@@ -22,7 +23,7 @@ export function Countdown() {
   if (!now) return <p data-testid="countdown">Next run: calculating…</p>;
   const { target, hours, minutes } = remaining(now);
   return (
-    <p data-testid="countdown">
+    <p className={styles.countdown} data-testid="countdown">
       Next run in <strong>{hours} h {minutes} min</strong>, at{" "}
       <time dateTime={target.toISOString()}>{target.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</time>
     </p>
