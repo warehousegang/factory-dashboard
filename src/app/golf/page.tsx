@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { createDb } from "@/db/client";
 import { GolfGame } from "@/components/golf";
+import { PageReceipt } from "@/components/page-receipt";
+import { getPageReceiptForRoute } from "@/lib/queries/page-receipt";
 import { COURSE } from "@/lib/golf/course";
 import { getHoleReceipts, signText } from "@/lib/queries/golf";
 import { REPO_URL } from "@/lib/queries/latest-run";
@@ -26,7 +28,18 @@ const list = {
 
 export default async function GolfPage() {
   const { db, close } = createDb(process.env.DATABASE_URL ?? "");
-  const receipts = await getHoleReceipts(db, [...new Set(COURSE.map((h) => h.builtBy))]).finally(close);
+  let receipts;
+  let pageReceipt = null;
+  try {
+    receipts = await getHoleReceipts(db, [...new Set(COURSE.map((h) => h.builtBy))]);
+    try {
+      pageReceipt = await getPageReceiptForRoute(db, "/golf");
+    } catch {
+      pageReceipt = null; // a missing receipt must never break the page
+    }
+  } finally {
+    await close();
+  }
 
   return (
     <main style={{ maxWidth: "100%", overflowX: "hidden" }}>
@@ -63,6 +76,7 @@ export default async function GolfPage() {
           );
         })}
       </ol>
+      <PageReceipt receipt={pageReceipt} />
     </main>
   );
 }
