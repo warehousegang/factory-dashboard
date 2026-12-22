@@ -11,7 +11,12 @@ const panel = {
   padding: "1rem",
   fontFamily: "var(--font-mono, ui-monospace, monospace)",
 } as const;
-const link = { color: "var(--accent, #4f86f7)" } as const;
+const link = { color: "var(--accent, #4f86f7)", overflowWrap: "anywhere" } as const;
+const wrap = { overflowWrap: "anywhere", minWidth: 0 } as const;
+
+// Inline styles cannot express :focus-visible, so scope the rule to the run detail page.
+const focusCss =
+  "[data-testid=run-page] a:focus-visible,[data-testid=run-page] button:focus-visible{outline:3px solid var(--accent-2, var(--accent, #4f86f7));outline-offset:2px}";
 
 export function RunDetailView({ run, others, prTitle }: { run: Run; others: Run[]; prTitle: string | null }) {
   const url = prUrl(run.prNumber);
@@ -32,21 +37,22 @@ export function RunDetailView({ run, others, prTitle }: { run: Run; others: Run[
     ["Lines changed", "lines", run.linesChanged == null ? UNKNOWN : String(run.linesChanged)],
   ];
   return (
-    <main>
+    <main data-testid="run-page" style={wrap}>
+      <style>{focusCss}</style>
       <p>
         <Link href="/runs" style={link}>← All runs</Link>
       </p>
-      <h1>Run {run.id}</h1>
-      <dl style={panel} data-testid="run-detail">
+      <h1 style={wrap}>Run {run.id}</h1>
+      <dl style={{ ...panel, overflowX: "auto", boxSizing: "border-box", maxWidth: "100%" }} data-testid="run-detail">
         {fields.map(([label, key, value]) => (
-          <div key={key} style={{ display: "flex", gap: "1rem" }}>
-            <dt>{label}</dt>
-            <dd data-testid={`run-${key}`}>{value}</dd>
+          <div key={key} style={{ display: "flex", flexWrap: "wrap", gap: "0.25rem 1rem" }}>
+            <dt style={wrap}>{label}</dt>
+            <dd style={{ ...wrap, margin: 0 }} data-testid={`run-${key}`}>{value}</dd>
           </div>
         ))}
       </dl>
       {url && (
-        <p data-testid="run-pr">
+        <p data-testid="run-pr" style={wrap}>
           Pull request: <a href={url} style={link}>{prTitle}</a>
         </p>
       )}
@@ -55,7 +61,7 @@ export function RunDetailView({ run, others, prTitle }: { run: Run; others: Run[
           <h2>Other runs of this ticket</h2>
           <ul>
             {others.map((o) => (
-              <li key={o.id}>
+              <li key={o.id} style={wrap}>
                 <Link href={`/runs/${o.id}`} style={link}>Run {o.id}</Link> · {o.status} · {formatFinishedAt(o.startedAt)}
               </li>
             ))}

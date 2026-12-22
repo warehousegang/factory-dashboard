@@ -31,6 +31,20 @@ function field(html: string, key: string): string {
   return m[1];
 }
 
+describe("RunDetailView 375px and focus styles", () => {
+  it("wraps long tickets and ships a scoped focus ring", () => {
+    const html = render({ ticket: "FAC-" + "9".repeat(300) });
+    expect(html).toContain("overflow-wrap:anywhere");
+    expect(html).toContain(":focus-visible{outline:3px solid");
+  });
+
+  it("null outcome fields still render unknown", () => {
+    const html = render({ merged: null, reviewConclusion: null, autofixRounds: null, linesChanged: null });
+    expect(field(html, "outcome")).toBe("unknown");
+    expect(field(html, "review")).toBe("unknown");
+  });
+});
+
 describe("RunDetailView outcome fields", () => {
   it("shows real values", () => {
     const html = render({
