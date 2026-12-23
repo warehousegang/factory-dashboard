@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createDb } from "@/db/client";
 import { NightView } from "@/components/night";
+import { PageReceipt } from "@/components/page-receipt";
 import { getNight, nightHeadline, parseNightDate } from "@/lib/queries/night";
+import { getPageReceiptForRoute } from "@/lib/queries/page-receipt";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +22,25 @@ export async function generateMetadata({ params }: { params: Promise<{ date: str
   return { title: headline, description: headline };
 }
 
+async function loadReceipt() {
+  const { db, close } = createDb(process.env.DATABASE_URL ?? "");
+  try {
+    return await getPageReceiptForRoute(db, "/nights/[date]");
+  } catch {
+    return null; // a missing receipt must never break the page
+  } finally {
+    await close();
+  }
+}
+
 export default async function NightPage({ params }: { params: Promise<{ date: string }> }) {
   const night = await loadNight((await params).date);
   if (!night) notFound();
-  return <NightView night={night} />;
+  const receipt = await loadReceipt();
+  return (
+    <>
+      <NightView night={night} />
+      <PageReceipt receipt={receipt} />
+    </>
+  );
 }
