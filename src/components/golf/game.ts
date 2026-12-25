@@ -89,6 +89,44 @@ export function reduce(s: GameState, a: Action): GameState {
   }
 }
 
+export const TITLE_CARD_MS = 1400;
+const TITLE_FADE_IN_MS = 200;
+const TITLE_FADE_OUT_MS = 300;
+
+/** Title card opacity, 0 to 1: fade in 200 ms, hold, fade out over the last 300 ms, then 0. */
+export function titleCardAlpha(msSinceHoleStart: number): number {
+  const t = msSinceHoleStart;
+  if (!(t > 0) || t >= TITLE_CARD_MS) return 0;
+  if (t < TITLE_FADE_IN_MS) return t / TITLE_FADE_IN_MS;
+  if (t > TITLE_CARD_MS - TITLE_FADE_OUT_MS) return (TITLE_CARD_MS - t) / TITLE_FADE_OUT_MS;
+  return 1;
+}
+
+/** Label of the on-green pill: "Next hole →" before the last hole, "See scorecard" after it. */
+export function nextPillLabel(last: boolean): string {
+  return last ? "See scorecard" : "Next hole →";
+}
+
+/** Whether a hole's picker button shows the ✓ tick: it has a recorded score. */
+export function holeFinished(scores: (number | null)[], i: number): boolean {
+  return scores[i] != null;
+}
+
+/** A tap or key press dismisses the title card: returns the new card start (always null). */
+export function dismissCard(): null {
+  return null;
+}
+
+/** Title card start after an input event: a pointerdown or keydown clears it, anything else leaves it. */
+export function cardAfterInput(cardStart: number | null, eventType: string): number | null {
+  return eventType === "pointerdown" || eventType === "keydown" ? dismissCard() : cardStart;
+}
+
+/** How long after a hole ends the on-green pill appears: once a holed banner starts fading, at once otherwise. */
+export function pillDelayMs(sunk: boolean, bannerHoldMs: number): number {
+  return sunk ? bannerHoldMs : 0;
+}
+
 export function statusText(s: GameState): string {
   const hole = s.course[s.holeIndex];
   const line = `Hole ${hole.number} · Par ${hole.par} · Stroke ${s.stroke}`;
