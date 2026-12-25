@@ -1,0 +1,12 @@
+.countdown { overflow-wrap: anywhere; }
+.scroll { max-width: 100%; overflow-x: auto; }
+.table { border-collapse: collapse; }
+.table td, .table th { overflow-wrap: anywhere; }
+.countdown a:focus-visible,
+.scroll a:focus-visible,
+.scroll button:focus-visible,
+.scroll summary:focus-visible,
+.scroll:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 3px;
+}
