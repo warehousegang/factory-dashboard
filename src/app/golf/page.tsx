@@ -6,11 +6,11 @@ import { getPageReceiptForRoute } from "@/lib/queries/page-receipt";
 import { COURSE } from "@/lib/golf/course";
 import { getHoleReceipts, signText } from "@/lib/queries/golf";
 import { REPO_URL } from "@/lib/queries/latest-run";
+import styles from "./signs.module.css";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "The Agent Golf Course" };
 
-const link = { color: "var(--accent, #4f86f7)" } as const;
 const card = {
   border: "1px solid var(--border, #1e3360)",
   borderRadius: "var(--radius-panel, 24px)",
@@ -42,7 +42,7 @@ export default async function GolfPage() {
   }
 
   return (
-    <main style={{ maxWidth: "100%", overflowX: "hidden" }}>
+    <main style={{ maxWidth: "100%" }}>
       <h1>The Agent Golf Course</h1>
       <p style={{ color: "var(--muted, #a9b4c8)" }}>
         Every night my agent swarm adds a hole. Each sign shows the run that built it.
@@ -61,14 +61,14 @@ export default async function GolfPage() {
               </h2>
               <p style={{ margin: "var(--space-2, 0.5rem) 0 0", color: "var(--muted, #a9b4c8)" }}>
                 Built by{" "}
-                <a style={link} href={receipt ? `/runs/${receipt.runId}` : `https://linear.app/busynow/issue/${hole.builtBy}`}>
+                <a className={styles.link} href={receipt ? `/runs/${receipt.runId}` : `https://linear.app/busynow/issue/${hole.builtBy}`}>
                   {hole.builtBy}
                 </a>
                 {beforePr}
                 {pr !== undefined && (
                   <>
                     {" · "}
-                    <a style={link} href={`${REPO_URL}/pull/${pr}`}>PR #{pr}</a>
+                    <a className={styles.link} href={`${REPO_URL}/pull/${pr}`}>PR #{pr}</a>
                   </>
                 )}
               </p>
