@@ -1,0 +1,10 @@
+.link {
+  color: var(--accent, #4f86f7);
+  border-radius: 4px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px var(--bg, #0a1226);
+}
