@@ -1,5 +1,8 @@
 .footer {
   max-width: var(--max-width); margin: var(--space-6) auto 0; padding: var(--space-4);
   border-top: 1px solid var(--border); color: var(--muted); font-family: var(--font-mono); font-size: var(--text-sm);
+  overflow-wrap: anywhere; min-width: 0;
 }
+.footer p { overflow-wrap: anywhere; min-width: 0; }
 .footer a { color: var(--accent); }
+.footer a:focus-visible { outline: 2px solid var(--accent-2, #7ef0c8); outline-offset: 3px; }
