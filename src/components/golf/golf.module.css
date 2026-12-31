@@ -120,3 +120,81 @@
   outline: 3px solid var(--accent-2, #7ef0c8);
   outline-offset: 2px;
 }
+
+.holeButton {
+  position: relative;
+}
+
+.tick {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  font-size: 0.6rem;
+  color: #51cf66;
+}
+
+.nextPill {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  min-height: 3rem;
+  padding: 0.75rem 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: #2f9e44;
+  color: #fff;
+  font: 700 1.15rem/1 inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.nextPill:focus-visible {
+  outline: 3px solid var(--accent-2, #7ef0c8);
+  outline-offset: 3px;
+}
+
+.scorecard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgba(8, 14, 26, 0.92);
+  color: #fff;
+  overflow-y: auto;
+}
+
+.scorecard .nextPill {
+  position: static;
+  transform: none;
+}
+
+.scoreTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.scoreTable caption {
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.scoreTable th,
+.scoreTable td {
+  padding: 0.3rem 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.scoreTable tfoot th,
+.scoreTable tfoot td {
+  font-weight: 700;
+}
