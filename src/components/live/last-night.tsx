@@ -1,4 +1,5 @@
 import type { LastNight } from "@/lib/queries/live";
+import styles from "./live.module.css";
 
 export function LastNightPanel({ data }: { data: LastNight }) {
   return (
@@ -7,7 +8,8 @@ export function LastNightPanel({ data }: { data: LastNight }) {
       {data.rows.length === 0 ? (
         <p>No runs yet.</p>
       ) : (
-        <table>
+        <div className={styles.scroll} tabIndex={0} role="region" aria-labelledby="last-night-heading">
+        <table className={styles.table}>
           <thead>
             <tr>
               <th>Ticket</th>
@@ -36,6 +38,7 @@ export function LastNightPanel({ data }: { data: LastNight }) {
             </tr>
           </tfoot>
         </table>
+        </div>
       )}
     </section>
   );
