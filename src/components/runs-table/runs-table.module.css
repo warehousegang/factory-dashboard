@@ -1,0 +1,53 @@
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.chip {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  text-decoration: none;
+  border: 1px solid var(--accent, #4f86f7);
+  background: transparent;
+  color: var(--muted, #a9b4c8);
+  font-weight: 400;
+}
+
+.chip[aria-current="true"] {
+  background: var(--accent, #4f86f7);
+  color: #fff;
+  font-weight: 700;
+}
+
+.scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.scroll table {
+  min-width: max-content;
+}
+
+.chip:focus-visible,
+.scroll:focus-visible,
+.scroll a:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 2px;
+}
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.pager a:focus-visible {
+  outline: 3px solid var(--accent, #4f86f7);
+  outline-offset: 2px;
+}
